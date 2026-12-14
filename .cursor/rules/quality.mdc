@@ -1,0 +1,11 @@
+---
+description: Code quality and bug prevention
+alwaysApply: true
+---
+- TypeScript strict mode. No "any". No non-null assertions unless commented why.
+- Every function that can fail returns a typed result or throws a custom error class from src/core/errors.ts.
+- Validate all external input (CLI args, config files, parsed tool output) with zod.
+- Parsers for tool output (vite, next, webpack, jest, docker) must be tolerant: if parsing fails, fall back to total time only and print a warning. Never crash.
+- Keep files under 250 lines. One responsibility per file.
+- No dead code, no TODO comments, no placeholder functions.
+- After every change: run npm run typecheck, npm run lint and npm test. Fix all errors before finishing.

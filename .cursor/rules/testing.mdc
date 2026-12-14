@@ -1,0 +1,8 @@
+---
+description: Testing rules
+globs: tests/**/*.ts,src/**/*.test.ts
+---
+- Use vitest. Put fixture projects in tests/fixtures/ (tiny fake vite, next, jest, Dockerfile samples).
+- Every parser and analyzer needs unit tests with real captured sample output.
+- Test the chart renderer with snapshot tests.
+- Never call the real network or real docker in unit tests; mock execa.

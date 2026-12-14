@@ -1,0 +1,9 @@
+---
+description: Spawning and managing child processes
+globs: src/**/*.ts
+---
+- Use execa for all subprocesses. Always set a way to stream output AND capture it.
+- Handle SIGINT and SIGTERM: kill child processes, flush partial results to .whyslow/, then exit with the right code.
+- Preserve the exit code of the wrapped command. whyslow build must exit non-zero if the build fails.
+- Use performance.now() or process.hrtime.bigint() for timing, never Date.now().
+- Never leave orphan processes (dev server, docker, proxy).s
