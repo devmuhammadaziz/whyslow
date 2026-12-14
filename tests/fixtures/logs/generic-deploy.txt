@@ -1,0 +1,4 @@
+[50ms] starting job
+[2000ms] still working
+[5000ms] almost done
+[7000ms] finished

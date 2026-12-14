@@ -1,0 +1,12 @@
+{
+  "name": "scan-slow-project",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo build"
+  },
+  "dependencies": {
+    "moment": "^2.30.1",
+    "lodash": "^4.17.21"
+  }
+}

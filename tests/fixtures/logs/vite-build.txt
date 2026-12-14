@@ -1,0 +1,11 @@
+vite v6.0.1 building for production...
+transforming (1240 modules) 820ms
+✓ 1240 modules transformed.
+rendering chunks... 310ms
+computing gzip size...
+optimizing 95ms
+dist/index.html                   0.46 kB │ gzip: 0.30 kB
+dist/assets/index-Df5nQ.js      142.18 kB │ gzip: 45.92 kB
+✓ built in 1.84s
+vite:esbuild 640.2ms
+vite:css 88.1ms

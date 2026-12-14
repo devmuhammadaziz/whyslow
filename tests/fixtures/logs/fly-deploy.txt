@@ -1,0 +1,12 @@
+[100ms] ==> Verifying app config
+[500ms] ==> Building image
+[1200ms] Sending build context to Docker daemon  45.2MB
+[3000ms] [internal] load build context
+[5000ms] RUN npm ci
+[9000ms] RUN npm run build
+[15000ms] exporting to image
+[17000ms] --> Pushing image
+[20000ms] ==> Updating existing machines in 'app' with rolling strategy
+[22000ms] Machine 148e22f1c92289 is now in a good state
+[23500ms] Waiting for health checks to pass
+[25000ms] ==> Visit your newly deployed app

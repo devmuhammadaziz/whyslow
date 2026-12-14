@@ -1,0 +1,17 @@
+[120ms] Vercel CLI 39.0.0
+[400ms] Retrieving project…
+[900ms] Deploying muhammad/whyslow
+[1500ms] Uploading [====================] (2.1MB/2.1MB)
+[2200ms] Queued...
+[3100ms] Building: Cloning github.com/acme/app
+[4200ms] Building: Installing dependencies...
+[4800ms] Building: Running "npm install"
+[9200ms] Building: Running "npm run build"
+[11000ms] Building: Compiled successfully
+[12500ms] Building: Collecting page data
+[14000ms] Building: Generating static pages (10/10)
+[15500ms] Building: Finalizing page optimization
+[16800ms] Building: Build Completed in /vercel/output [12s]
+[18000ms] Production: https://whyslow-abc.vercel.app [2s]
+[18500ms] Aliased: https://whyslow.vercel.app
+[19000ms] Deployment completed

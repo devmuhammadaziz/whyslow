@@ -1,0 +1,24 @@
+#1 [internal] load build definition from Dockerfile
+#1 DONE 0.0s
+
+#2 [internal] load .dockerignore
+#2 DONE 0.0s
+
+#3 [1/5] FROM docker.io/library/node:20
+#3 CACHED
+
+#4 [2/5] WORKDIR /app
+#4 CACHED
+
+#5 [3/5] COPY package.json .
+#5 DONE 0.1s
+
+#6 [4/5] RUN npm install
+#6 1.000 npm warn deprecated
+#6 DONE 12.4s
+
+#7 [5/5] COPY . .
+#7 DONE 2.2s
+
+#8 exporting to image
+#8 DONE 0.5s

@@ -1,0 +1,13 @@
+export interface CommandOptions {
+  json?: boolean;
+  only?: string;
+  passthrough?: string[];
+  cwd?: string;
+  run?: boolean;
+  path?: string;
+  git?: string;
+  failOnRegression?: number;
+  runA?: string;
+  runB?: string;
+  commandHint?: string;
+}

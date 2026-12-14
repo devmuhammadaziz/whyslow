@@ -1,0 +1,14 @@
+▲ Next.js 15.1.0
+
+  Creating an optimized production build (2.1s) ...
+✓ Compiled successfully in 3.4s
+  Linting (450ms)
+  Checking validity of types (4.8s)
+  Collecting page data (900ms)
+  Generating static pages (12/12) (2.6s)
+  Finalizing page optimization (700ms)
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    5.2 kB        92.1 kB
+└ ○ /about                               1.1 kB        88.0 kB
+○  (Static)  prerendered as static content

@@ -1,0 +1,8 @@
+asset main.js 245 KiB [emitted] 120ms
+orphan modules 1.2 MiB [orphan] 340 modules
+runtime modules 1.1 KiB 5 modules
+javascript modules 820ms
+babel-loader 1.1s
+fork-ts-checker 2.4s
+terser minify 900ms
+webpack 5.97.1 compiled successfully in 4820 ms

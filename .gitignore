@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.whyslow/
+*.log
+.DS_Store
+coverage/

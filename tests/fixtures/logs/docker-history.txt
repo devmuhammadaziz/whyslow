@@ -1,0 +1,4 @@
+120MB	/bin/sh -c npm install	sha256:aaa
+12MB	/bin/sh -c #(nop) COPY . .	sha256:bbb
+1.2MB	/bin/sh -c #(nop) WORKDIR /app	sha256:ccc
+0B	/bin/sh -c #(nop) CMD ["node","index.js"]	sha256:ddd

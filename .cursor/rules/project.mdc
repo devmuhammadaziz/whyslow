@@ -3,7 +3,7 @@ description: whyslow project overview
 alwaysApply: true
 ---
 whyslow is a macOS-first Node.js CLI that finds out WHY a project is slow.
-Commands: whyslow (global scan), build, dev, compare, bundle, deploy, test, docker.
+Commands: whyslow (global scan), build, dev, compare, bundle, deploy, test, docker, doctor.
 Stack: TypeScript (strict), Node 20+, ESM, commander, execa, picocolors, zod, tsup (build), vitest (tests), eslint + prettier.
 Structure: src/cli.ts, src/commands/*, src/core/*, src/analyzers/*, src/ui/*, tests/*.
 Rules:

@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+collected 3 items
+
+tests/test_api.py ..                                                     [ 66%]
+tests/test_math.py .                                                     [100%]
+
+============================= slowest durations ================================
+1.20s call     tests/test_api.py::test_list_users
+0.40s setup    tests/test_api.py::test_list_users
+0.35s call     tests/test_api.py::test_create_user
+0.05s call     tests/test_math.py::test_add
+0.01s teardown tests/test_api.py::test_list_users
+============================== 3 passed in 2.01s ===============================

@@ -1,0 +1,44 @@
+{
+  "numTotalTests": 3,
+  "numPassedTests": 3,
+  "startTime": 1000,
+  "testResults": [
+    {
+      "name": "/proj/tests/slow.test.ts",
+      "status": "passed",
+      "startTime": 1000,
+      "endTime": 3500,
+      "assertionResults": [
+        {
+          "ancestorTitles": ["api"],
+          "fullName": "api fetches users",
+          "title": "fetches users",
+          "status": "passed",
+          "duration": 1500
+        },
+        {
+          "ancestorTitles": ["api"],
+          "fullName": "api fetches orders",
+          "title": "fetches orders",
+          "status": "passed",
+          "duration": 800
+        }
+      ]
+    },
+    {
+      "name": "/proj/tests/fast.test.ts",
+      "status": "passed",
+      "startTime": 3500,
+      "endTime": 3600,
+      "assertionResults": [
+        {
+          "ancestorTitles": ["math"],
+          "fullName": "math adds",
+          "title": "adds",
+          "status": "passed",
+          "duration": 5
+        }
+      ]
+    }
+  ]
+}

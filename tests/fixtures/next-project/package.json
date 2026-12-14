@@ -1,0 +1,11 @@
+{
+  "name": "fixture-next",
+  "private": true,
+  "dependencies": {
+    "next": "^15.0.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.0.0"
+  }
+}
