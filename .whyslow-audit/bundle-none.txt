@@ -1,2 +1,0 @@
-No build output folder found (looked for dist, .next, build, out). Pass --only <dir> or build first.
-EXIT:0

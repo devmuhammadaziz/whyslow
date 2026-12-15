@@ -1,2 +1,0 @@
-No test runner detected — add vitest, jest, or pytest (or a vitest/jest config / pytest.ini), then re-run `whyslow test`.
-EXIT:0

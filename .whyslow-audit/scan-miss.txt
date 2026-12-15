@@ -1,2 +1,0 @@
-Scan path not found: does-not-exist-path. Pass an existing file or folder.
-EXIT:0

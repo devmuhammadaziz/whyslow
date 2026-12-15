@@ -4,3 +4,8 @@ dist/
 *.log
 .DS_Store
 coverage/
+
+# Local editor / agent / audit files
+.cursor/
+.vscode/
+.whyslow-audit/

@@ -1,2 +1,0 @@
-No Dockerfile found — add a Dockerfile (or Dockerfile.dev) at the project root, then re-run `whyslow docker`.
-EXIT:0
