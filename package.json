@@ -1,11 +1,17 @@
 {
   "name": "whyslow",
-  "version": "0.1.0",
-  "description": "Find out WHY a project is slow",
+  "version": "1.0.0",
+  "description": "Find out WHY a project is slow — local-first CLI for builds, bundles, and config",
   "type": "module",
   "bin": {
     "whyslow": "./dist/cli.js"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "KNOWN_LIMITATIONS.md"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -15,13 +21,16 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests && prettier --check src tests",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "keywords": [
     "cli",
     "performance",
     "build",
-    "devtools"
+    "bundle",
+    "devtools",
+    "local-first"
   ],
   "license": "MIT",
   "dependencies": {

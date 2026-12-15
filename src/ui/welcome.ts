@@ -26,7 +26,7 @@ function shouldSkipWelcome(): boolean {
   if (args.length === 0) {
     return false;
   }
-  const skip = new Set(["-h", "--help", "-V", "--version", "--json"]);
+  const skip = new Set(["-h", "--help", "-V", "-v", "--version", "--json"]);
   if (args.some((a) => skip.has(a))) {
     return true;
   }

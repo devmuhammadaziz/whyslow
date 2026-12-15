@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>whyslow — find out WHY a project is slow</title>
+    <meta
+      name="description"
+      content="whyslow is a local-first CLI that measures builds, bundles, and config — then suggests only advice that is safe for your stack."
+    />
+    <meta name="theme-color" content="#1a1c19" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="top">
+      <section class="hero" aria-label="Introduction">
+        <header class="hero-top">
+          <a class="brand-mark" href="#top" aria-label="whyslow home">whyslow</a>
+          <nav class="top-nav" aria-label="Primary">
+            <a href="#commands">commands</a>
+            <a href="#trust">trust</a>
+            <a href="#install" class="nav-cta">install</a>
+          </nav>
+        </header>
+
+        <div class="hero-stage">
+          <div class="hero-copy">
+            <p class="prompt-line">
+              <span class="prompt">$</span>
+              <span class="brand">whyslow</span><span class="cursor" aria-hidden="true"></span>
+            </p>
+            <h1>Find out WHY a project is slow.</h1>
+            <p class="lede">
+              Local-first CLI. Times builds, measures what ships, and only suggests
+              fixes that won’t break your stack.
+            </p>
+            <div class="cta-row">
+              <a class="btn primary" href="#install">npm i -g whyslow</a>
+              <a
+                class="btn ghost"
+                href="https://github.com/"
+                id="github-link"
+                rel="noopener noreferrer"
+                >View source</a
+              >
+            </div>
+            <p class="hero-meta">macOS · Node 20+ · 100% local</p>
+          </div>
+
+          <pre class="hero-term" aria-hidden="true"><span class="t-cmd">$ whyslow --version</span>
+<span class="t-ok">1.0.0</span>
+
+<span class="t-cmd">$ whyslow scan</span>
+Monorepo app: apps/web
+Score:  <span class="t-ok">85/100</span>
+verified Quick wins only · heuristics hidden
+
+<span class="t-warn">[warn]</span> Turbo build task missing outputs
+  evidence: turbo.json — build has no outputs
+  fix:     <span class="t-fix">"outputs": [".next/**"]</span>
+
+<span class="t-cmd">$ whyslow build</span>
+Total:   <span class="t-ok">12.4s</span> · kind: warm
+compile     ▓▓▓▓▓▓▓▓▓▓▓░░░░  4.1s
+type-check  ▓▓▓▓▓▓▓░░░░░░░░  3.2s
+other       ▓▓░░░░░░░░░░░░░  1.8s
+
+<span class="t-cmd">$ whyslow bundle</span>
+JavaScript shipped to browsers: <span class="t-ok">182 KB</span> gzip
+Server output (not sent): 410 KB</pre>
+        </div>
+      </section>
+
+      <section class="band" id="why">
+        <p class="section-kicker">measure first</p>
+        <h2>Advice without evidence is just noise.</h2>
+        <p class="section-lede">
+          whyslow runs entirely on your machine. It profiles real builds, reads production
+          output (not <code>.next/dev</code>), and keeps suggestions quiet unless they’re
+          measured or verified for your framework.
+        </p>
+      </section>
+
+      <section class="split" id="commands">
+        <div class="split-head">
+          <p class="section-kicker">commands</p>
+          <h2>One CLI for the slow parts of the loop.</h2>
+        </div>
+        <ul class="cmd-list">
+          <li>
+            <code>whyslow</code>
+            <span>Scan for static slowdowns — deps, tsconfig, Docker, cache, patterns.</span>
+          </li>
+          <li>
+            <code>whyslow build</code>
+            <span>Time the real build, parse Turbopack/Vite/webpack phases, surface log warnings.</span>
+          </li>
+          <li>
+            <code>whyslow bundle</code>
+            <span>Client JS shipped to browsers vs server output — no lazy-load advice for Next/React.</span>
+          </li>
+          <li>
+            <code>whyslow compare</code>
+            <span>Diff runs only when steps match. Noise under 10% / 200ms stays quiet.</span>
+          </li>
+          <li>
+            <code>whyslow docker</code>
+            <span>Dockerfile layer timing and context bloat checks.</span>
+          </li>
+          <li>
+            <code>whyslow doctor</code>
+            <span>Local tooling health before you chase ghosts.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="trust" id="trust">
+        <p class="section-kicker">trust</p>
+        <h2>Safe by default.</h2>
+        <p class="section-lede">
+          Heuristics stay hidden unless you ask. Protected packages never get
+          “uninstall react-dom”. Monorepo apps see the workspace root lockfile. Score only
+          moves on verified findings.
+        </p>
+        <div class="trust-lines" role="list">
+          <p role="listitem"><span>01</span> measured / verified first · ideas behind <code>--suggestions all</code></p>
+          <p role="listitem"><span>02</span> never remove next, react, vite, typescript, or peers</p>
+          <p role="listitem"><span>03</span> <code>whyslow explain &lt;id&gt;</code> · when NOT to apply</p>
+          <p role="listitem"><span>04</span> everything local · nothing leaves your machine</p>
+        </div>
+      </section>
+
+      <section class="install" id="install">
+        <p class="section-kicker">install</p>
+        <h2>Run it where the slowdown lives.</h2>
+        <p class="section-lede">
+          Node 20+. macOS-first for v1. Install globally, then run it in the slow project.
+        </p>
+        <div class="install-block">
+          <pre><code>npm i -g whyslow
+whyslow --version
+# 1.0.0
+
+cd your-project
+whyslow scan
+whyslow build
+whyslow bundle</code></pre>
+        </div>
+        <p class="footnote">
+          Suggestions are heuristics. Verify before changing production code.
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>whyslow · find out WHY a project is slow</p>
+      <p class="muted">Built for developers who measure before they rewrite.</p>
+    </footer>
+
+    <script src="./main.js" defer></script>
+  </body>
+</html>

@@ -26,6 +26,7 @@ import { runDoctor } from "./commands/doctor.js";
 import { runScan } from "./commands/scan.js";
 import { runTest } from "./commands/test.js";
 import { installProcessGuards } from "./core/process-registry.js";
+import { VERSION } from "./core/version.js";
 import { maybeShowWelcome } from "./ui/welcome.js";
 
 installProcessGuards();
@@ -36,7 +37,7 @@ const program = new Command();
 program
   .name("whyslow")
   .description("Find out WHY a project is slow")
-  .version("0.1.0")
+  .version(VERSION, "-v, --version", "Print whyslow version")
   .option("--json", "Machine-readable JSON output")
   .option("--only <path>", "Scope analysis to a folder or file")
   .option("--run", "Also execute a timed build and merge results")
