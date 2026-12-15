@@ -25,6 +25,8 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -438,6 +440,12 @@ code {
   border-bottom: 1px solid var(--line);
 }
 
+.trust-lines .tl {
+  font-style: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .trust-lines span {
   color: var(--accent);
   font-size: 0.75rem;
@@ -526,8 +534,161 @@ code {
     gap: 0.35rem;
   }
 
-  .top-nav a:not(.nav-cta) {
-    display: none;
+}
+
+
+/* —— Mobile / small screens —— */
+@media (max-width: 900px) {
+  body {
+    background-attachment: scroll;
+  }
+
+  .hero-stage {
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .hero-term {
+    width: 100%;
+    min-width: 0;
+    white-space: pre;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: clamp(0.7rem, 3vw, 0.85rem);
+    line-height: 1.65;
+    padding-bottom: 1.25rem;
+  }
+
+  .top-nav {
+    gap: 0.25rem;
+  }
+
+  .top-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.6rem;
+  }
+
+  .nav-cta {
+    border-bottom: 0;
+    padding-bottom: 0;
+    text-decoration: underline;
+    text-underline-offset: 0.35rem;
+    text-decoration-thickness: 1px;
+  }
+
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .btn {
+    min-height: 44px;
+  }
+
+  .band,
+  .split,
+  .trust,
+  .install {
+    padding-top: 3rem;
+    padding-bottom: 3rem;
+  }
+
+  .cmd-list code,
+  .section-lede code,
+  .trust-lines code {
+    overflow-wrap: anywhere;
+  }
+
+  .install-block {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero-top {
+    padding-top: 0.5rem;
+    padding-bottom: 0.25rem;
+    padding-left: 1.25rem;
+    padding-right: 0.75rem;
+  }
+
+  .brand {
+    font-size: clamp(2rem, 10.5vw, 4rem);
+  }
+
+  .prompt-line {
+    margin-bottom: 0.7rem;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.35rem, 6vw, 1.65rem);
+    max-width: 16ch;
+  }
+
+  .lede {
+    font-size: 0.92rem;
+    max-width: none;
+  }
+
+  .cta-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn {
+    min-height: 48px;
+    width: 100%;
+  }
+
+  .hero-meta {
+    font-size: 0.68rem;
+  }
+
+  .band h2,
+  .split h2,
+  .trust h2,
+  .install h2 {
+    font-size: clamp(1.6rem, 7.5vw, 2.2rem);
+    max-width: none;
+  }
+
+  .install-block pre {
+    padding: 1rem;
+    font-size: 0.78rem;
+  }
+
+  .trust-lines p {
+    grid-template-columns: 1.8rem 1fr;
+    gap: 0.6rem;
+  }
+
+  .foot {
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-bottom: 2.5rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .hero-top {
+    flex-wrap: wrap;
+    padding-top: 0.25rem;
+  }
+
+  .top-nav {
+    margin-left: -0.6rem;
+  }
+
+  .hero-term {
+    font-size: 0.7rem;
+  }
+
+  .top-nav a {
+    padding: 0 0.45rem;
+    font-size: 0.78rem;
   }
 }
 
