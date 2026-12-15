@@ -7,7 +7,7 @@ macOS-first Node.js CLI. Everything runs locally. Run history stays in `.whyslow
 ## Install
 
 ```bash
-npm i -g whyslow-cli
+npm i -g @devmuhammadaziz/whyslow
 whyslow --version   # 1.0.0
 ```
 
@@ -218,7 +218,7 @@ brew install whyslow
 Until then, use npm:
 
 ```bash
-npm i -g whyslow-cli
+npm i -g @devmuhammadaziz/whyslow
 ```
 
 ## Development
