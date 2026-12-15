@@ -14,13 +14,21 @@ export function runExplain(options: ExplainCommandOptions = {}): void {
     return;
   }
 
-  const entry = EXPLAIN_CATALOG[id] ?? EXPLAIN_CATALOG[id.replace(/^icon-/, "icon-*")];
+  const entry =
+    EXPLAIN_CATALOG[id] ??
+    EXPLAIN_CATALOG[id.replace(/^icon-.+$/, "icon-*")] ??
+    EXPLAIN_CATALOG[id.replace(/^lazy-.+$/, "lazy-*")] ??
+    EXPLAIN_CATALOG[id.replace(/^shared-.+$/, "shared-*")];
+
   if (!entry) {
     console.log(`No explanation registered for "${id}".`);
     console.log(
       "Finding ids come from scan/bundle/build suggestions (e.g. heavy-moment, missing-dockerignore).",
     );
     console.log("Use `whyslow ignore <id>` to silence a finding permanently for this project.");
+    console.log(
+      "When NOT to apply (default): Verify the finding matches your framework and monorepo layout first.",
+    );
     return;
   }
 

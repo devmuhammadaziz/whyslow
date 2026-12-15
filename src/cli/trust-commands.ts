@@ -2,20 +2,8 @@ import type { Command } from "commander";
 
 import { runExplain } from "../commands/explain.js";
 import { runIgnore } from "../commands/ignore-cmd.js";
-import { WhySlowError } from "../core/errors.js";
 
-async function withErrors(fn: () => Promise<unknown>): Promise<void> {
-  try {
-    await fn();
-  } catch (error) {
-    if (error instanceof WhySlowError) {
-      console.error(error.message);
-      process.exitCode = 1;
-      return;
-    }
-    throw error;
-  }
-}
+import { withErrors } from "./with-errors.js";
 
 /** Register explain / ignore trust commands. */
 export function registerTrustCommands(program: Command): void {

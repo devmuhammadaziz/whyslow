@@ -1,4 +1,14 @@
-import type { RunRecord, RunStep } from "./history.js";
+import {
+  classifyDelta,
+  formatSigned,
+  isMeaningfulChange,
+  stepMap,
+  type StepDiffKind,
+} from "./compare-format.js";
+import type { RunRecord } from "./history.js";
+
+export type { StepDiffKind };
+export { classifyDelta, formatSigned, isMeaningfulChange };
 
 export interface StepDiff {
   label: string;
@@ -6,7 +16,7 @@ export interface StepDiff {
   afterMs: number | null;
   deltaMs: number;
   percent: number | null;
-  kind: "regression" | "improvement" | "unchanged" | "added" | "removed";
+  kind: StepDiffKind;
 }
 
 export interface CompareResult {
@@ -21,62 +31,6 @@ export interface CompareResult {
   stepsDiffer: boolean;
   stepsDifferNote: string | null;
   honestyNotes: string[];
-}
-
-const MEANINGFUL_MIN_MS = 200;
-const MEANINGFUL_MIN_PERCENT = 10;
-
-function stepMap(steps: RunStep[]): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const step of steps) {
-    map.set(step.label, (map.get(step.label) ?? 0) + step.durationMs);
-  }
-  return map;
-}
-
-/**
- * Differences under 200ms or under 10% are noise ("no meaningful change").
- */
-export function isMeaningfulChange(beforeMs: number, afterMs: number): boolean {
-  const delta = Math.abs(afterMs - beforeMs);
-  if (delta < MEANINGFUL_MIN_MS) {
-    return false;
-  }
-  if (beforeMs <= 0) {
-    return afterMs >= MEANINGFUL_MIN_MS;
-  }
-  const percent = (delta / beforeMs) * 100;
-  return percent >= MEANINGFUL_MIN_PERCENT;
-}
-
-export function classifyDelta(
-  beforeMs: number | null,
-  afterMs: number | null,
-  regressionThreshold = 20,
-): StepDiff["kind"] {
-  if (beforeMs === null && afterMs !== null) {
-    return "added";
-  }
-  if (beforeMs !== null && afterMs === null) {
-    return "removed";
-  }
-  if (beforeMs === null || afterMs === null) {
-    return "unchanged";
-  }
-  if (!isMeaningfulChange(beforeMs, afterMs)) {
-    return "unchanged";
-  }
-  if (beforeMs === 0) {
-    return afterMs > 0 ? "regression" : "unchanged";
-  }
-  const percent = ((afterMs - beforeMs) / beforeMs) * 100;
-  if (percent >= regressionThreshold) {
-    return "regression";
-  }
-  if (percent <= -regressionThreshold) {
-    return "improvement";
-  }
-  return "unchanged";
 }
 
 function describeStepSetDiff(before: RunRecord, after: RunRecord): string | null {
@@ -95,6 +49,68 @@ function describeStepSetDiff(before: RunRecord, after: RunRecord): string | null
     parts.push(`${label} added`);
   }
   return `Steps differ between these runs (${parts.join(", ")}), so this is not a like-for-like comparison.`;
+}
+
+function collectHonestyNotes(before: RunRecord, after: RunRecord): string[] {
+  const notes: string[] = [];
+  if ((before.meta?.["cached"] === true) !== (after.meta?.["cached"] === true)) {
+    notes.push(
+      "Comparing a cached run against an uncached run — not like-for-like. Re-measure both cold (or both warm) with --force / no-cache.",
+    );
+  }
+  const beforeKind = before.meta?.["runKind"];
+  const afterKind = after.meta?.["runKind"];
+  if (
+    typeof beforeKind === "string" &&
+    typeof afterKind === "string" &&
+    beforeKind !== afterKind &&
+    beforeKind !== "unknown" &&
+    afterKind !== "unknown"
+  ) {
+    notes.push(
+      `Comparing ${beforeKind} vs ${afterKind} runs — timing kind differs; treat the verdict cautiously.`,
+    );
+  }
+  const beforeRuns = before.meta?.["runs"];
+  const afterRuns = after.meta?.["runs"];
+  if (
+    (beforeRuns === undefined || beforeRuns === 1) &&
+    (afterRuns === undefined || afterRuns === 1)
+  ) {
+    notes.push("single run each, timing variance can be 10-30%");
+  }
+  return notes;
+}
+
+function buildVerdict(
+  steps: StepDiff[],
+  regressions: StepDiff[],
+  totalMsBefore: number,
+  totalMsAfter: number,
+  totalDeltaMs: number,
+  totalPercent: number | null,
+  regressionThreshold: number,
+): string {
+  if (
+    regressions.length > 0 ||
+    (totalPercent !== null &&
+      totalPercent >= regressionThreshold &&
+      isMeaningfulChange(totalMsBefore, totalMsAfter))
+  ) {
+    const worst = regressions[0];
+    return worst
+      ? `Verdict: REGRESSION — ${worst.label} got slower (${formatSigned(worst.deltaMs)}).`
+      : `Verdict: REGRESSION — total time got slower (${formatSigned(totalDeltaMs)}).`;
+  }
+  if (
+    steps.some((s) => s.kind === "improvement") ||
+    (totalPercent !== null &&
+      totalPercent <= -regressionThreshold &&
+      isMeaningfulChange(totalMsBefore, totalMsAfter))
+  ) {
+    return `Verdict: IMPROVED — overall ${formatSigned(totalDeltaMs)}.`;
+  }
+  return "Verdict: STABLE — no meaningful change.";
 }
 
 export function diffRuns(
@@ -124,22 +140,17 @@ export function diffRuns(
       kind: classifyDelta(beforeMs, afterMs, regressionThreshold),
     });
   }
-
   steps.sort((a, b) => Math.abs(b.deltaMs) - Math.abs(a.deltaMs));
 
   const totalDeltaMs = after.totalMs - before.totalMs;
   const totalPercent =
     before.totalMs > 0 ? ((after.totalMs - before.totalMs) / before.totalMs) * 100 : null;
-
   const stepsDifferNote = describeStepSetDiff(before, after);
   const stepsDiffer = stepsDifferNote !== null;
-
+  const honestyNotes = collectHonestyNotes(before, after);
   const regressions = steps.filter((s) => s.kind === "regression");
   const maxRegressionPercent = regressions.reduce(
-    (max, s) => {
-      const p = s.percent ?? 0;
-      return p > max ? p : max;
-    },
+    (max, s) => Math.max(max, s.percent ?? 0),
     totalPercent !== null &&
       totalPercent >= regressionThreshold &&
       isMeaningfulChange(before.totalMs, after.totalMs)
@@ -147,89 +158,45 @@ export function diffRuns(
       : 0,
   );
 
-  const honestyNotes: string[] = [];
-  const beforeCached = before.meta?.["cached"] === true;
-  const afterCached = after.meta?.["cached"] === true;
-  if (beforeCached !== afterCached) {
-    honestyNotes.push(
-      "Comparing a cached run against an uncached run — not like-for-like. Re-measure both cold (or both warm) with --force / no-cache.",
-    );
-  }
-  const beforeKind = before.meta?.["runKind"];
-  const afterKind = after.meta?.["runKind"];
-  if (
-    typeof beforeKind === "string" &&
-    typeof afterKind === "string" &&
-    beforeKind !== afterKind &&
-    beforeKind !== "unknown" &&
-    afterKind !== "unknown"
-  ) {
-    honestyNotes.push(
-      `Comparing ${beforeKind} vs ${afterKind} runs — timing kind differs; treat the verdict cautiously.`,
-    );
-  }
-  const beforeRuns = before.meta?.["runs"];
-  const afterRuns = after.meta?.["runs"];
-  const singleEach =
-    (beforeRuns === undefined || beforeRuns === 1) && (afterRuns === undefined || afterRuns === 1);
-  if (singleEach) {
-    honestyNotes.push("single run each, timing variance can be 10-30%");
-  }
-
-  let verdict: string;
   if (stepsDiffer) {
-    verdict = `Verdict: CHANGED — step names differ; not a like-for-like comparison (${formatSigned(totalDeltaMs)} total).`;
-  } else if (
-    regressions.length > 0 ||
-    (totalPercent !== null &&
-      totalPercent >= regressionThreshold &&
-      isMeaningfulChange(before.totalMs, after.totalMs))
-  ) {
-    const worst = regressions[0];
-    verdict = worst
-      ? `Verdict: REGRESSION — ${worst.label} got slower (${formatSigned(worst.deltaMs)}).`
-      : `Verdict: REGRESSION — total time got slower (${formatSigned(totalDeltaMs)}).`;
-  } else if (
-    steps.some((s) => s.kind === "improvement") ||
-    (totalPercent !== null &&
-      totalPercent <= -regressionThreshold &&
-      isMeaningfulChange(before.totalMs, after.totalMs))
-  ) {
-    verdict = `Verdict: IMPROVED — overall ${formatSigned(totalDeltaMs)}.`;
-  } else {
-    verdict = "Verdict: STABLE — no meaningful change.";
+    const note =
+      "These runs measured different steps, so they are not comparable. Run whyslow build again to get a fresh baseline.";
+    honestyNotes.unshift(note);
+    return {
+      before,
+      after,
+      steps: [],
+      totalDeltaMs,
+      totalPercent,
+      regressions: [],
+      verdict: `Totals only (informational): ${formatSigned(totalDeltaMs)} — step schemas differ; no speed verdict.`,
+      maxRegressionPercent: 0,
+      stepsDiffer: true,
+      stepsDifferNote: note,
+      honestyNotes,
+    };
   }
 
+  const meaningful = steps.filter((s) => s.kind !== "unchanged");
   return {
     before,
     after,
-    steps,
+    steps: meaningful.length > 0 ? meaningful : steps,
     totalDeltaMs,
     totalPercent,
     regressions,
-    verdict,
+    verdict: buildVerdict(
+      steps,
+      regressions,
+      before.totalMs,
+      after.totalMs,
+      totalDeltaMs,
+      totalPercent,
+      regressionThreshold,
+    ),
     maxRegressionPercent,
-    stepsDiffer,
-    stepsDifferNote,
+    stepsDiffer: false,
+    stepsDifferNote: null,
     honestyNotes,
   };
-}
-
-export function formatSigned(ms: number): string {
-  const abs = Math.abs(ms);
-  let body: string;
-  if (abs < 1000) {
-    body = `${String(Math.round(abs))}ms`;
-  } else {
-    const seconds = abs / 1000;
-    const rounded = seconds >= 10 ? Math.round(seconds) : Math.round(seconds * 10) / 10;
-    body = `${String(rounded)}s`;
-  }
-  if (ms > 0) {
-    return `+${body}`;
-  }
-  if (ms < 0) {
-    return `-${body}`;
-  }
-  return body;
 }

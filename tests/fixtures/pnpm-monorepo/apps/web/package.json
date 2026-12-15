@@ -2,6 +2,11 @@
   "name": "web",
   "private": true,
   "scripts": {
-    "build": "echo web-build"
+    "build": "echo '▲ Next.js 16 (Turbopack)\\n✓ Compiled successfully in 1.2s\\n  Running TypeScript ...\\nweb-next-build'"
+  },
+  "dependencies": {
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

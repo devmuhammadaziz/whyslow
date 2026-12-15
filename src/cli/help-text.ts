@@ -12,6 +12,10 @@ Global options:
   --json            Print JSON instead of a human report
   --only <path>     Scope analysis to a folder or file
   --run             On scan: also time a build and merge findings
+  --suggestions all Show Ideas (unverified heuristics); hidden by default
+
+Score: 100 − penalties from verified Quick wins / Worth doing only.
+Measured, heuristic, and not-relevant findings never lower the score.
 `;
 
 export const SCAN_HELP = `
@@ -23,9 +27,12 @@ Examples:
   $ whyslow scan --run              # static scan + timed build
   $ whyslow scan --include-tests    # also scan tests/fixtures/docs
   $ whyslow scan --verbose          # expand not-relevant findings
+  $ whyslow scan --suggestions all  # show Ideas (unverified)
   $ whyslow scan --fix-plan         # numbered checklist by impact/effort
   $ whyslow scan --export prompt    # pasteable AI coding prompt
   $ whyslow scan --json
+
+Score: 100 − penalties from verified Quick wins / Worth doing only.
 `;
 
 export const BUILD_HELP = `

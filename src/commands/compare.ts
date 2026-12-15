@@ -45,41 +45,59 @@ function colorDelta(
   return text;
 }
 
+function runKindOf(run: RunRecord): string {
+  const kind = run.meta?.["runKind"];
+  const cached = run.meta?.["cached"] === true;
+  if (typeof kind === "string" && kind.length > 0) {
+    return cached ? `${kind}+cached` : kind;
+  }
+  return cached ? "cached" : "unknown";
+}
+
 function printCompare(result: CompareResult): void {
   const color = useColor();
   console.log("");
   console.log(color ? pc.bold("whyslow compare") : "whyslow compare");
   console.log(
-    `Before: ${result.before.id.slice(0, 8)} (${result.before.command}, ${formatDuration(result.before.totalMs)})`,
+    `Before: ${result.before.id.slice(0, 8)} (${result.before.command}, ${formatDuration(result.before.totalMs)}, kind: ${runKindOf(result.before)})`,
   );
   console.log(
-    `After:  ${result.after.id.slice(0, 8)} (${result.after.command}, ${formatDuration(result.after.totalMs)})`,
+    `After:  ${result.after.id.slice(0, 8)} (${result.after.command}, ${formatDuration(result.after.totalMs)}, kind: ${runKindOf(result.after)})`,
   );
   console.log("");
 
-  for (const step of result.steps) {
-    const before = step.beforeMs === null ? "—" : formatDuration(step.beforeMs);
-    const after = step.afterMs === null ? "—" : formatDuration(step.afterMs);
-    const delta = formatSigned(step.deltaMs);
-    const pct =
-      step.percent === null ? "" : ` (${step.percent >= 0 ? "+" : ""}${step.percent.toFixed(0)}%)`;
-    const line = `  ${step.label.padEnd(24, " ")} ${before.padStart(8, " ")} → ${after.padStart(8, " ")}  ${delta}${pct}`;
-    console.log(colorDelta(line, step.kind, color));
+  if (result.stepsDiffer) {
+    const msg =
+      result.stepsDifferNote ??
+      "These runs measured different steps, so they are not comparable. Run whyslow build again to get a fresh baseline.";
+    console.log(color ? pc.yellow(msg) : msg);
+    console.log("");
+    console.log(
+      `Totals (informational only): ${formatDuration(result.before.totalMs)} → ${formatDuration(result.after.totalMs)}  ${formatSigned(result.totalDeltaMs)}`,
+    );
+  } else {
+    for (const step of result.steps) {
+      const before = step.beforeMs === null ? "—" : formatDuration(step.beforeMs);
+      const after = step.afterMs === null ? "—" : formatDuration(step.afterMs);
+      const delta = formatSigned(step.deltaMs);
+      const pct =
+        step.percent === null
+          ? ""
+          : ` (${step.percent >= 0 ? "+" : ""}${step.percent.toFixed(0)}%)`;
+      const line = `  ${step.label.padEnd(24, " ")} ${before.padStart(8, " ")} → ${after.padStart(8, " ")}  ${delta}${pct}`;
+      console.log(colorDelta(line, step.kind, color));
+    }
+    console.log("");
+    const totalLine = `Total: ${formatDuration(result.before.totalMs)} → ${formatDuration(result.after.totalMs)}  ${formatSigned(result.totalDeltaMs)}`;
+    const totalKind =
+      result.totalPercent !== null && result.totalPercent >= 20
+        ? "regression"
+        : result.totalPercent !== null && result.totalPercent <= -20
+          ? "improvement"
+          : "unchanged";
+    console.log(colorDelta(totalLine, totalKind, color));
   }
 
-  console.log("");
-  const totalLine = `Total: ${formatDuration(result.before.totalMs)} → ${formatDuration(result.after.totalMs)}  ${formatSigned(result.totalDeltaMs)}`;
-  const totalKind = result.stepsDiffer
-    ? "unchanged"
-    : result.totalPercent !== null && result.totalPercent >= 20
-      ? "regression"
-      : result.totalPercent !== null && result.totalPercent <= -20
-        ? "improvement"
-        : "unchanged";
-  console.log(colorDelta(totalLine, totalKind, color));
-  if (result.stepsDifferNote) {
-    console.log(color ? pc.yellow(result.stepsDifferNote) : result.stepsDifferNote);
-  }
   for (const note of result.honestyNotes) {
     console.log(color ? pc.dim(note) : note);
   }
@@ -150,9 +168,17 @@ export async function runCompare(options: CompareCommandOptions = {}): Promise<C
     after = pair.after;
   }
 
+  if (before.command !== after.command) {
+    throw new WhySlowError(
+      `Cannot compare runs of different commands (${before.command} vs ${after.command}). Compare only the same command.`,
+      "COMPARE_COMMAND_MISMATCH",
+    );
+  }
+
   const result = diffRuns(before, after, threshold);
   const shouldFail =
     options.failOnRegression !== undefined &&
+    !result.stepsDiffer &&
     result.maxRegressionPercent >= options.failOnRegression;
   const exitCode = shouldFail ? 1 : 0;
   process.exitCode = exitCode;

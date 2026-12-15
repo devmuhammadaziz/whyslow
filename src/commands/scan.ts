@@ -11,6 +11,7 @@ import {
 import { pathExists } from "../core/fs-walk.js";
 import { saveRun } from "../core/history.js";
 import { withSchema } from "../core/schema.js";
+import { findWorkspaceRoot, formatMonorepoBanner } from "../core/workspace-root.js";
 import { filterIgnored, loadWhySlowRc } from "../core/whyslowrc.js";
 import { runStaticScan } from "../scanners/run-static.js";
 import { printExportPrompt, printFixPlan, printScanReport } from "../ui/scan-report.js";
@@ -96,7 +97,11 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
   });
   warnings.push(...staticResult.warnings);
 
-  if (staticResult.context.isMonorepo && !target) {
+  const projectRoot = staticResult.projectRoot;
+  const workspace = await findWorkspaceRoot(projectRoot);
+  const monorepoBanner = formatMonorepoBanner(workspace);
+
+  if (workspace.isMonorepo && !workspace.isNestedApp && !target) {
     const msg =
       "Monorepo root detected, this measures all apps together. Use --only apps/<name> or run inside the app";
     console.log(color ? pc.yellow(msg) : msg);
@@ -105,7 +110,6 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
     }
   }
 
-  const projectRoot = staticResult.projectRoot;
   let findings = [...staticResult.findings];
   let buildSummary: ScanResultJson["build"];
 
@@ -196,6 +200,8 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
       mode: result.mode,
       target: result.target,
       verbose: options.verbose === true,
+      showAllSuggestions: options.suggestions === "all",
+      ...(monorepoBanner ? { monorepoBanner } : {}),
       nextSteps: result.nextSteps,
       ...(result.fileGraph
         ? {

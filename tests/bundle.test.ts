@@ -33,7 +33,6 @@ describe("bundle helpers", () => {
     const advice = applyBundleAdviceRules({
       cwd: fixture,
       clientPackages: aggregatePackages(modules),
-      clientModules: modules,
       routeChunkCount: Math.max(1, new Set(modules.map((m) => m.chunk)).size),
       optimizePackageImports: [],
       alreadyConfigured: [],

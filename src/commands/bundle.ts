@@ -154,7 +154,6 @@ export async function runBundle(options: BundleCommandOptions = {}): Promise<Bun
     applyBundleAdviceRules({
       cwd,
       clientPackages,
-      clientModules: modules,
       routeChunkCount: routeChunks.size,
       optimizePackageImports,
       alreadyConfigured,

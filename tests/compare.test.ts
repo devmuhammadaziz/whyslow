@@ -61,11 +61,11 @@ describe("diffRuns honesty", () => {
       steps: [{ label: "build", durationMs: 1080 }],
     });
     const result = diffRuns(before, after, 20);
-    expect(result.steps[0]?.kind).toBe("unchanged");
+    expect(result.steps.every((s) => s.kind === "unchanged")).toBe(true);
     expect(result.verdict).toMatch(/STABLE|no meaningful change/i);
   });
 
-  it("uses CHANGED when step names differ", () => {
+  it("refuses per-step compare when step names differ", () => {
     const before = run({
       id: "a",
       totalMs: 5000,
@@ -82,10 +82,10 @@ describe("diffRuns honesty", () => {
 
     const result = diffRuns(before, after, 20);
     expect(result.stepsDiffer).toBe(true);
-    expect(result.stepsDifferNote).toMatch(/type-check removed/);
-    expect(result.stepsDifferNote).toMatch(/bun added/);
-    expect(result.verdict).toMatch(/CHANGED/i);
-    expect(result.verdict).not.toMatch(/IMPROVED|REGRESSION/i);
+    expect(result.steps).toEqual([]);
+    expect(result.stepsDifferNote).toMatch(/not comparable|fresh baseline/i);
+    expect(result.verdict).toMatch(/no speed verdict|informational|Totals only/i);
+    expect(result.verdict).not.toMatch(/Verdict: (IMPROVED|REGRESSION)/i);
     expect(result.honestyNotes.some((n) => /single run each/i.test(n))).toBe(true);
   });
 

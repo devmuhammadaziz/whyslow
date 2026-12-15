@@ -31,6 +31,7 @@ export const findingSchema = z.object({
   effort: effortSchema,
   impact: impactSchema,
   confidence: confidenceSchema,
+  doNotApplyWhen: z.string().min(1),
   relevant: z.boolean(),
   notRelevantReason: z.string().optional(),
   /** Internal sort weight only. */
@@ -50,6 +51,8 @@ export interface CreateFindingInput {
   effort: Effort;
   impact: Impact;
   confidence: Confidence;
+  /** When this advice must NOT be applied. Defaults to a safe verify message. */
+  doNotApplyWhen?: string;
   relevant?: boolean;
   notRelevantReason?: string;
   savingsMs?: number;
@@ -68,6 +71,12 @@ export function normalizeImpact(impact: Impact, confidence: Confidence): Impact 
 }
 
 export function createFinding(input: CreateFindingInput): Finding {
+  if (!input.evidence.trim()) {
+    throw new Error(`Finding "${input.id}" rejected: evidence is required`);
+  }
+  const doNotApplyWhen =
+    input.doNotApplyWhen?.trim() ||
+    "Verify this applies to your stack and monorepo layout before changing production code.";
   const confidence = input.confidence;
   const impact = normalizeImpact(input.impact, confidence);
   const finding: Finding = {
@@ -81,6 +90,7 @@ export function createFinding(input: CreateFindingInput): Finding {
     effort: input.effort,
     impact,
     confidence,
+    doNotApplyWhen,
     relevant: input.relevant ?? true,
     ...(input.notRelevantReason ? { notRelevantReason: input.notRelevantReason } : {}),
     savingsMs: input.savingsMs ?? IMPACT_WEIGHT[impact],
@@ -88,9 +98,22 @@ export function createFinding(input: CreateFindingInput): Finding {
   return findingSchema.parse(finding);
 }
 
+/** Default display: measured + verified only (heuristics are "ideas"). */
+export function isDefaultVisibleFinding(finding: Finding): boolean {
+  return finding.confidence === "measured" || finding.confidence === "verified";
+}
+
+export function isHeuristicFinding(finding: Finding): boolean {
+  return finding.confidence === "heuristic";
+}
+
 export function groupFinding(finding: Finding): FindingGroup {
   if (!finding.relevant) {
     return "not-relevant";
+  }
+  // Heuristics never appear under Quick wins
+  if (finding.confidence === "heuristic") {
+    return "nice-to-have";
   }
   if (finding.impact === "high" && finding.effort === "1 minute") {
     return "quick-wins";
@@ -123,16 +146,17 @@ export function sortFindings(findings: Finding[]): Finding[] {
 }
 
 /**
- * Score only non-optional, relevant issues. Nice-to-have / not-relevant never reduce score.
+ * Score only verified findings in Quick wins / Worth doing.
+ * Measured, heuristic, ideas, and not-applicable never lower the score.
  */
 export function scoreFindings(findings: Finding[]): number {
   let score = 100;
   for (const finding of findings) {
-    const group = groupFinding(finding);
-    if (group === "nice-to-have" || group === "not-relevant") {
+    if (finding.confidence !== "verified") {
       continue;
     }
-    if (finding.confidence === "heuristic" && finding.severity === "info") {
+    const group = groupFinding(finding);
+    if (group === "nice-to-have" || group === "not-relevant") {
       continue;
     }
     const severityPenalty =
@@ -144,11 +168,15 @@ export function scoreFindings(findings: Finding[]): number {
 }
 
 export function scoreExplanation(): string {
-  return "Score starts at 100; only Quick wins / Worth doing findings reduce it. Nice-to-have and not-relevant items never lower the score.";
+  return "Score = 100 − penalties from verified Quick wins / Worth doing only. Measured, heuristic, and not-relevant never lower the score.";
 }
 
 export function topFixes(findings: Finding[], limit = 3): string[] {
-  return sortFindings(findings.filter((f) => f.relevant))
+  return sortFindings(
+    findings.filter(
+      (f) => f.relevant && f.confidence === "verified" && groupFinding(f) !== "not-relevant",
+    ),
+  )
     .slice(0, limit)
     .map((f) => f.fix);
 }

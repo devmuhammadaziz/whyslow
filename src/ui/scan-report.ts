@@ -2,6 +2,8 @@ import pc from "picocolors";
 
 import {
   groupFinding,
+  isDefaultVisibleFinding,
+  isHeuristicFinding,
   scoreExplanation,
   sortFindings,
   type Finding,
@@ -15,6 +17,9 @@ export interface ScanReportModel {
   mode: "project" | "folder" | "file";
   target: string;
   verbose?: boolean;
+  /** When true, show heuristic findings under Ideas (unverified). */
+  showAllSuggestions?: boolean;
+  monorepoBanner?: string;
   fileGraph?: {
     totalBytes: number;
     bundleMs: number;
@@ -85,6 +90,9 @@ export function printScanReport(
   console.log("");
   console.log(color ? pc.bold("whyslow scan") : "whyslow scan");
   console.log(`Target: ${model.target} (${model.mode})`);
+  if (model.monorepoBanner) {
+    console.log(color ? pc.cyan(model.monorepoBanner) : model.monorepoBanner);
+  }
   console.log(`Score:  ${String(model.score)}/100`);
   console.log(color ? pc.dim(scoreExplanation()) : scoreExplanation());
   console.log("");
@@ -108,27 +116,58 @@ export function printScanReport(
     console.log("");
   }
 
-  const sorted = sortFindings(model.findings);
+  const showIdeas = model.showAllSuggestions === true;
+  const trusted = sortFindings(
+    model.findings.filter((f) => isDefaultVisibleFinding(f) || !f.relevant),
+  );
+  const ideas = sortFindings(model.findings.filter((f) => f.relevant && isHeuristicFinding(f)));
+
   const grouped: Record<FindingGroup, Finding[]> = {
     "quick-wins": [],
     "worth-doing": [],
     "nice-to-have": [],
     "not-relevant": [],
   };
-  for (const finding of sorted) {
+  for (const finding of trusted) {
+    // Skip heuristics from normal groups (they go to Ideas)
+    if (isHeuristicFinding(finding) && finding.relevant) {
+      continue;
+    }
     grouped[groupFinding(finding)].push(finding);
   }
 
-  if (sorted.length === 0) {
+  const trustedRelevant =
+    grouped["quick-wins"].length + grouped["worth-doing"].length + grouped["nice-to-have"].length;
+
+  if (trustedRelevant === 0 && ideas.length === 0 && grouped["not-relevant"].length === 0) {
     console.log("Nothing to fix here — no slowdown findings matched this project.");
   } else {
     for (const group of ["quick-wins", "worth-doing", "nice-to-have"] as FindingGroup[]) {
-      const list = grouped[group];
+      const list = grouped[group].filter((f) => !isHeuristicFinding(f));
       if (list.length === 0) {
         continue;
       }
       console.log(color ? pc.bold(GROUP_TITLE[group]) : GROUP_TITLE[group]);
       for (const finding of list) {
+        printFinding(finding, color);
+      }
+      console.log("");
+    }
+
+    if (!showIdeas && ideas.length > 0) {
+      console.log(
+        color
+          ? pc.dim(
+              `${String(ideas.length)} unverified ideas hidden. Run whyslow scan --suggestions all to see them.`,
+            )
+          : `${String(ideas.length)} unverified ideas hidden. Run whyslow scan --suggestions all to see them.`,
+      );
+      console.log("");
+    }
+
+    if (showIdeas && ideas.length > 0) {
+      console.log(color ? pc.bold("Ideas (unverified)") : "Ideas (unverified)");
+      for (const finding of ideas) {
         printFinding(finding, color);
       }
       console.log("");
@@ -167,7 +206,13 @@ export function printScanReport(
 
 export function printFixPlan(findings: Finding[]): void {
   const actionable = sortFindings(
-    findings.filter((f) => f.relevant && groupFinding(f) !== "not-relevant"),
+    findings.filter(
+      (f) =>
+        f.relevant &&
+        isDefaultVisibleFinding(f) &&
+        groupFinding(f) !== "not-relevant" &&
+        !isHeuristicFinding(f),
+    ),
   );
   console.log("");
   console.log("whyslow fix-plan");
@@ -184,7 +229,7 @@ export function printFixPlan(findings: Finding[]): void {
 }
 
 export function printExportPrompt(findings: Finding[], target: string): void {
-  const actionable = sortFindings(findings.filter((f) => f.relevant));
+  const actionable = sortFindings(findings.filter((f) => f.relevant && isDefaultVisibleFinding(f)));
   const body = actionable
     .map(
       (f, i) =>

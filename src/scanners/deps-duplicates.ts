@@ -116,11 +116,12 @@ async function scanDuplicateReact(cwd: string): Promise<Finding[]> {
           title: `Duplicate versions of ${name}`,
           evidence: `Found versions: ${[...versions].join(", ")}`,
           why: "Duplicate UI runtime packages inflate bundles and can break hooks/context.",
-          fix: `Deduplicate ${name} via overrides/resolutions or align peer versions.`,
+          fix: `Align ${name} to a single version via package manager overrides/resolutions (do not remove the package).`,
           fixSnippet: `npm ls ${name}`,
           effort: "1 hour",
           impact: "high",
           confidence: "verified",
+          doNotApplyWhen: `Never uninstall ${name}; only align versions. Skip if the duplicates are intentional for microfrontends.`,
         }),
       );
     }
@@ -159,11 +160,13 @@ async function scanUnusedDepsHint(cwd: string, ctx?: ProjectContext): Promise<Fi
   if (!(await pathExists(pkgPath))) {
     return [];
   }
-  let pkg: { dependencies?: Record<string, string> };
+  let pkg: {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    scripts?: Record<string, string>;
+  };
   try {
-    pkg = JSON.parse(await readFile(pkgPath, "utf8")) as {
-      dependencies?: Record<string, string>;
-    };
+    pkg = JSON.parse(await readFile(pkgPath, "utf8")) as typeof pkg;
   } catch {
     return [];
   }
@@ -171,6 +174,19 @@ async function scanUnusedDepsHint(cwd: string, ctx?: ProjectContext): Promise<Fi
   if (deps.length === 0) {
     return [];
   }
+
+  const { canSuggestPackageRemoval, collectPeerDependencyNames, isProtectedPackageName } =
+    await import("../core/protected.js");
+  const peers = await collectPeerDependencyNames(cwd);
+  const installedRuntime = new Set([
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.devDependencies ?? {}),
+  ]);
+  const scriptsText = JSON.stringify(pkg.scripts ?? {});
+  const configReferenced = new Set(
+    deps.filter((name) => scriptsText.includes(name) || isProtectedPackageName(name)),
+  );
+
   const files = await walkFiles(cwd, {
     maxDepth: 6,
     extensions: new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]),
@@ -186,10 +202,24 @@ async function scanUnusedDepsHint(cwd: string, ctx?: ProjectContext): Promise<Fi
     }
   }
   const joined = corpus.join("\n");
-  const unused = deps.filter((name) => {
-    if (name.startsWith("@types/")) {
-      return false;
+  const imported = new Set<string>();
+  for (const name of deps) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`['"]${escaped}(/|['"])`).test(joined) || joined.includes(`"${name}"`)) {
+      imported.add(name);
     }
+  }
+
+  const possiblyUnused = deps.filter((name) =>
+    canSuggestPackageRemoval(name, {
+      importedNames: imported,
+      configReferencedNames: configReferenced,
+      peerDependencyNames: peers,
+      installedRuntimeNames: installedRuntime,
+    }),
+  );
+  // Extra: must not appear in import/require/dynamic scan
+  const unused = possiblyUnused.filter((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return !new RegExp(`['"]${escaped}(/|['"])`).test(joined);
   });
@@ -200,14 +230,16 @@ async function scanUnusedDepsHint(cwd: string, ctx?: ProjectContext): Promise<Fi
     createFinding({
       id: "unused-dependencies",
       severity: "info",
-      title: "Dependencies never imported in scanned sources",
+      title: "Possibly unused dependencies (verify manually)",
       evidence: unused.slice(0, 8).join(", "),
-      why: "Unused production deps still install and can be pulled into bundles accidentally.",
-      fix: "Remove unused packages or confirm they are used outside scanned sources.",
-      fixSnippet: `npm uninstall ${unused.slice(0, 5).join(" ")}`,
+      why: "These production deps were not seen in a shallow import scan — they may still be used in configs, peers, or unscoped files.",
+      fix: "Possibly unused, verify manually before removing. Cross-check with depcheck or your package manager.",
+      fixSnippet: `# verify first — do not blindly uninstall\nnpx depcheck`,
       effort: "10 minutes",
       impact: "low",
       confidence: "heuristic",
+      doNotApplyWhen:
+        "Never uninstall react, react-dom, next, framework peers, or anything still referenced in configs/scripts.",
     }),
   ];
 }

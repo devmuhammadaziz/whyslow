@@ -17,4 +17,6 @@ export interface CommandOptions {
   verbose?: boolean;
   fixPlan?: boolean;
   exportPrompt?: boolean;
+  /** "all" shows heuristic Ideas (unverified). Default hides them. */
+  suggestions?: "all" | "default";
 }

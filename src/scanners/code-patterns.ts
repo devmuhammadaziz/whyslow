@@ -31,12 +31,7 @@ async function listSource(
   return files.filter((f) => !shouldIgnoreRelative(path.relative(cwd, f), ctx?.ignore ?? {}));
 }
 
-function resolveRelative(
-  fromFile: string,
-  spec: string,
-  cwd: string,
-  existing: Set<string>,
-): string | null {
+function resolveRelative(fromFile: string, spec: string, existing: Set<string>): string | null {
   if (!spec.startsWith(".")) {
     return null;
   }
@@ -82,7 +77,7 @@ async function scanCircularImports(cwd: string, ctx?: ProjectContext): Promise<F
       if (!spec) {
         continue;
       }
-      const resolved = resolveRelative(file, spec, cwd, existing);
+      const resolved = resolveRelative(file, spec, existing);
       if (resolved) {
         edges.push(resolved);
       }

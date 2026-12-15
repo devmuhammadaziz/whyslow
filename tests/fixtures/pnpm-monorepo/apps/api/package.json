@@ -1,7 +1,12 @@
 {
   "name": "api",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "echo api-build"
+    "build": "echo 'bun-api-build (no browser bundle)'",
+    "start": "bun run src/server.ts"
+  },
+  "dependencies": {
+    "hono": "^4.0.0"
   }
 }

@@ -39,7 +39,7 @@ describe("findings helpers", () => {
     expect(topFixes(findings, 2)).toEqual(["fix-b", "fix-c"]);
   });
 
-  it("caps heuristic high impact at medium", () => {
+  it("caps heuristic high impact at medium and never Quick wins", () => {
     expect(normalizeImpact("high", "heuristic")).toBe("medium");
     expect(normalizeImpact("high", "measured")).toBe("high");
     const finding = f({
@@ -49,7 +49,7 @@ describe("findings helpers", () => {
       confidence: "heuristic",
     });
     expect(finding.impact).toBe("medium");
-    expect(groupFinding(finding)).toBe("worth-doing");
+    expect(groupFinding(finding)).toBe("nice-to-have");
   });
 
   it("does not score nice-to-have or not-relevant", () => {

@@ -61,7 +61,6 @@ describe("golden: advice denylist", () => {
     const advice = applyBundleAdviceRules({
       cwd: nextFix,
       clientPackages,
-      clientModules: modules,
       routeChunkCount: 2,
       optimizePackageImports: optimize,
       alreadyConfigured: [],

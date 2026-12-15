@@ -1,9 +1,8 @@
 import path from "node:path";
 
 import { readTextIfExists } from "../core/fs-walk.js";
+import { isProtectedPackageName } from "../core/protected.js";
 
-import type { PackageStat } from "./analyze-types.js";
-import type { ModuleWeight } from "./modules.js";
 import { isFrameworkCorePackage } from "./package-name.js";
 
 export interface AdviceRuleResult {
@@ -14,10 +13,16 @@ export interface AdviceRuleResult {
   fixSnippet?: string;
 }
 
+/** Minimal package shape for advice rules (avoids coupling to analyze-types). */
+export interface AdvicePackage {
+  name: string;
+  bytes: number;
+  chunks: string[];
+}
+
 export interface AdviceContext {
   cwd: string;
-  clientPackages: PackageStat[];
-  clientModules: ModuleWeight[];
+  clientPackages: AdvicePackage[];
   routeChunkCount: number;
   optimizePackageImports?: string[];
   alreadyConfigured: string[];
@@ -57,7 +62,7 @@ export function applyBundleAdviceRules(ctx: AdviceContext): AdviceRuleResult[] {
   const chunkTotal = Math.max(1, ctx.routeChunkCount);
 
   for (const pkg of ctx.clientPackages) {
-    if (isFrameworkCorePackage(pkg.name)) {
+    if (isFrameworkCorePackage(pkg.name) || isProtectedPackageName(pkg.name)) {
       continue;
     }
 
