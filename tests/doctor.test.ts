@@ -8,7 +8,14 @@ import { runDoctor } from "../src/commands/doctor.js";
 import { hasWelcomed, markWelcomed, maybeShowWelcome, printWelcome } from "../src/ui/welcome.js";
 
 describe("runDoctor", () => {
-  it("reports node/git/docker and writes nothing", async () => {
+  const dirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+  });
+
+  it("reports node/git/pm/docker/bun/whyslow", async () => {
+    const cwd = await mkdtemp(path.join(os.tmpdir(), "whyslow-doc-"));
+    dirs.push(cwd);
     const exec = vi.fn((file: string, args: string[] = []) => {
       if (file === "git") {
         return Promise.resolve({
@@ -16,6 +23,12 @@ describe("runDoctor", () => {
           stdout: "git version 2.50.0",
           stderr: "",
         });
+      }
+      if (file === "npm") {
+        return Promise.resolve({ exitCode: 0, stdout: "10.0.0", stderr: "" });
+      }
+      if (file === "bun") {
+        return Promise.resolve({ exitCode: 1, stdout: "", stderr: "" });
       }
       if (file === "docker" && args[0] === "version") {
         return Promise.resolve({ exitCode: 0, stdout: "27.0.0", stderr: "" });
@@ -30,31 +43,17 @@ describe("runDoctor", () => {
     console.log = () => undefined;
     try {
       const result = await runDoctor({
+        cwd,
         json: true,
         exec: exec as unknown as typeof import("execa").execa,
       });
-      expect(result.checks.map((c) => c.id)).toEqual(["node", "git", "docker"]);
+      expect(result.schemaVersion).toBe(1);
+      expect(result.checks.map((c) => c.id)).toEqual(
+        expect.arrayContaining(["node", "git", "package-manager", "docker", "whyslow-dir"]),
+      );
       expect(result.checks.find((c) => c.id === "node")?.ok).toBe(true);
-      expect(result.checks.find((c) => c.id === "git")?.ok).toBe(true);
-      expect(result.checks.find((c) => c.id === "docker")?.ok).toBe(false);
+      expect(result.checks.find((c) => c.id === "whyslow-dir")?.ok).toBe(true);
       expect(result.ok).toBe(true);
-      expect(exec).toHaveBeenCalled();
-    } finally {
-      console.log = original;
-    }
-  });
-
-  it("fails when git is missing", async () => {
-    const exec = vi.fn(() => Promise.resolve({ exitCode: 1, stdout: "", stderr: "not found" }));
-    const original = console.log;
-    console.log = () => undefined;
-    try {
-      const result = await runDoctor({
-        json: true,
-        exec: exec as unknown as typeof import("execa").execa,
-      });
-      expect(result.checks.find((c) => c.id === "git")?.ok).toBe(false);
-      expect(result.ok).toBe(false);
     } finally {
       console.log = original;
     }

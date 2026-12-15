@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { detectPackageManager } from "./detect.js";
 import { WhySlowError } from "./errors.js";
 import { readPackageJson } from "./package-json.js";
 
@@ -132,8 +133,9 @@ export async function resolveBuildSegments(
     });
   }
 
+  const pm = await detectPackageManager(cwd);
   return {
-    displayCommand: "npm run build",
+    displayCommand: `${pm} run build`,
     segments,
   };
 }
@@ -158,5 +160,6 @@ export async function resolveDevCommand(
       "NO_DEV_SCRIPT",
     );
   }
-  return { displayCommand: "npm run dev", command: script };
+  const pm = await detectPackageManager(cwd);
+  return { displayCommand: `${pm} run dev`, command: script };
 }

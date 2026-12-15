@@ -128,7 +128,7 @@ export async function runDocker(options: DockerCommandOptions = {}): Promise<Doc
   const dockerfilePath = await findDockerfile(cwd);
   if (!dockerfilePath) {
     throw new WhySlowError(
-      "No Dockerfile found. Add a Dockerfile (or Dockerfile.dev) at the project root.",
+      "No Dockerfile found — add a Dockerfile (or Dockerfile.dev) at the project root, then re-run `whyslow docker`.",
       "NO_DOCKERFILE",
     );
   }

@@ -3,11 +3,14 @@ import path from "node:path";
 
 import { tokenizeCommand } from "./tokenize.js";
 
+export type ProfileKind = "profiled" | "node-unprofiled" | "non-node";
+
 export interface ProfiledInvocation {
   file: string;
   args: string[];
   shell: boolean;
   profiled: boolean;
+  kind: ProfileKind;
 }
 
 async function exists(filePath: string): Promise<boolean> {
@@ -32,6 +35,10 @@ async function isNodeBin(filePath: string): Promise<boolean> {
   }
 }
 
+function headTool(head: string): string {
+  return path.basename(head).toLowerCase();
+}
+
 /**
  * Prefer `node --cpu-prof ... local-bin args` so profiling works
  * ( --cpu-prof is not allowed in NODE_OPTIONS ).
@@ -44,10 +51,24 @@ export async function resolveProfiledInvocation(
   const tokens = tokenizeCommand(command);
   const head = tokens[0];
   if (!head) {
-    return { file: command, args: [], shell: true, profiled: false };
+    return { file: command, args: [], shell: true, profiled: false, kind: "non-node" };
   }
   const rest = tokens.slice(1);
   const profArgs = ["--cpu-prof", `--cpu-prof-dir=${profileDir}`];
+  const tool = headTool(head);
+
+  if (
+    tool === "bun" ||
+    tool === "deno" ||
+    tool === "python" ||
+    tool === "python3" ||
+    tool === "go" ||
+    tool === "cargo" ||
+    tool === "ruby" ||
+    tool === "php"
+  ) {
+    return { file: command, args: [], shell: true, profiled: false, kind: "non-node" };
+  }
 
   if (head === "node" || head === process.execPath) {
     return {
@@ -55,6 +76,7 @@ export async function resolveProfiledInvocation(
       args: [...profArgs, ...rest],
       shell: false,
       profiled: true,
+      kind: "profiled",
     };
   }
 
@@ -65,13 +87,20 @@ export async function resolveProfiledInvocation(
       args: [...profArgs, localBin, ...rest],
       shell: false,
       profiled: true,
+      kind: "profiled",
     };
   }
 
-  // npx / npm: profile the npm CLI process (children may still show up if they are node).
-  if (head === "npm" || head === "npx" || head === "pnpm" || head === "yarn" || head === "bun") {
-    return { file: command, args: [], shell: true, profiled: false };
+  // Package managers are Node-based but we cannot wrap --cpu-prof through them safely.
+  if (tool === "npm" || tool === "npx" || tool === "pnpm" || tool === "yarn") {
+    return {
+      file: command,
+      args: [],
+      shell: true,
+      profiled: false,
+      kind: "node-unprofiled",
+    };
   }
 
-  return { file: command, args: [], shell: true, profiled: false };
+  return { file: command, args: [], shell: true, profiled: false, kind: "non-node" };
 }

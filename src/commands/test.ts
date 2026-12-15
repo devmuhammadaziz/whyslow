@@ -65,7 +65,7 @@ function pickRunner(runners: TestRunner[]): TestRunner {
     return "pytest";
   }
   throw new WhySlowError(
-    "No test runner detected (vitest, jest, or pytest). Add one or pass a command after --.",
+    "No test runner detected — add vitest, jest, or pytest (or a vitest/jest config / pytest.ini), then re-run `whyslow test`.",
     "NO_TEST_RUNNER",
   );
 }

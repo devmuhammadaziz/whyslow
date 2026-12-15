@@ -3,8 +3,11 @@ import pc from "picocolors";
 import { detectDeployPlatform } from "../analyzers/deploy/detect.js";
 import { parseDeployPhases } from "../analyzers/deploy/parse.js";
 import type { DeployPhase, DeployPlatform } from "../analyzers/deploy/types.js";
+import { confirmOrAbort, isProductionDeploy } from "../core/confirm.js";
 import { WhySlowError } from "../core/errors.js";
 import { saveRun } from "../core/history.js";
+import { installProcessGuards } from "../core/process-registry.js";
+import { withSchema } from "../core/schema.js";
 import { runDeployPreflight, type PreflightResult } from "../deploy/preflight.js";
 import { runDeployCommand } from "../deploy/runner.js";
 import { suggestDeployFixes } from "../deploy/suggestions.js";
@@ -17,9 +20,11 @@ import type { CommandOptions } from "./options.js";
 export interface DeployCommandOptions extends CommandOptions {
   cwd?: string;
   passthrough?: string[];
+  yes?: boolean;
 }
 
 export interface DeployResultJson {
+  schemaVersion: number;
   platform: DeployPlatform;
   command: string;
   exitCode: number;
@@ -97,6 +102,7 @@ function printReport(result: DeployResultJson): void {
 }
 
 export async function runDeploy(options: DeployCommandOptions = {}): Promise<DeployResultJson> {
+  installProcessGuards();
   const cwd = options.cwd ?? process.cwd();
   const commandParts = options.passthrough ?? [];
   if (commandParts.length === 0) {
@@ -108,6 +114,18 @@ export async function runDeploy(options: DeployCommandOptions = {}): Promise<Dep
 
   const platform = detectDeployPlatform(commandParts);
   const displayCommand = commandParts.join(" ");
+
+  console.log(`Exact command: ${displayCommand}`);
+  if (isProductionDeploy(commandParts)) {
+    const ok = await confirmOrAbort({ command: displayCommand, yes: options.yes === true });
+    if (!ok) {
+      throw new WhySlowError(
+        'Production deploy not confirmed. Re-run and type "yes", or pass --yes.',
+        "DEPLOY_NOT_CONFIRMED",
+      );
+    }
+  }
+
   const preflight = await runDeployPreflight(cwd, platform);
 
   if (!options.json) {
@@ -153,7 +171,7 @@ export async function runDeploy(options: DeployCommandOptions = {}): Promise<Dep
     warnings.push(`Failed to save run history: ${message}`);
   }
 
-  const result: DeployResultJson = {
+  const result = withSchema({
     platform,
     command: displayCommand,
     exitCode: ran.exitCode,
@@ -168,7 +186,7 @@ export async function runDeploy(options: DeployCommandOptions = {}): Promise<Dep
     },
     warnings,
     ...(runId ? { runId } : {}),
-  };
+  });
 
   process.exitCode = result.exitCode;
 

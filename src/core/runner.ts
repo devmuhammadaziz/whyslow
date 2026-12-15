@@ -5,6 +5,7 @@ import path from "node:path";
 import { execa } from "execa";
 
 import { parseCpuProfiles, type PackageSelfTime } from "./cpuprofile.js";
+import { installProcessGuards, registerChild, unregisterChild } from "./process-registry.js";
 import { resolveProfiledInvocation } from "./profile-wrap.js";
 import type { BuildSegment } from "./scripts.js";
 
@@ -23,6 +24,8 @@ export interface RunBuildResult {
   packages: PackageSelfTime[];
   profileDir: string;
   warnings: string[];
+  /** Quiet informational lines (not warnings), e.g. CPU profiling skipped. */
+  notes: string[];
   interrupted: boolean;
 }
 
@@ -61,6 +64,7 @@ async function createProfileDir(): Promise<string> {
  * Run build segments with CPU profiling, streaming output and capturing logs.
  */
 export async function runBuildSegments(options: RunBuildOptions): Promise<RunBuildResult> {
+  installProcessGuards();
   const profileDir = await createProfileDir();
   const baseEnv = withLocalBin(options.cwd, {
     ...process.env,
@@ -73,7 +77,10 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
   const state = { interrupted: false };
   let currentChild: Killable | null = null;
   const warnings: string[] = [];
+  const notes: string[] = [];
   let anyProfiled = false;
+  let anyNodeUnprofiled = false;
+  let anyNonNode = false;
 
   const onSignal = (signal: NodeJS.Signals): void => {
     state.interrupted = true;
@@ -92,8 +99,12 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
       }
 
       const invocation = await resolveProfiledInvocation(segment.command, options.cwd, profileDir);
-      if (invocation.profiled) {
+      if (invocation.kind === "profiled") {
         anyProfiled = true;
+      } else if (invocation.kind === "node-unprofiled") {
+        anyNodeUnprofiled = true;
+      } else {
+        anyNonNode = true;
       }
 
       const start = performance.now();
@@ -114,6 +125,7 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
             stderr: "pipe",
           });
       currentChild = child;
+      registerChild(child);
 
       let output = "";
       const live = options.jsonMode ? process.stderr : process.stdout;
@@ -129,6 +141,7 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
       });
 
       const result = await child;
+      unregisterChild(child);
       currentChild = null;
 
       const durationMs = performance.now() - start;
@@ -156,13 +169,22 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
     exitCode = 130;
   }
 
-  if (!anyProfiled) {
+  const parsed = await parseCpuProfiles(profileDir, options.cwd, totalMs);
+
+  if (anyProfiled) {
+    warnings.push(...parsed.warnings);
+    if (parsed.packages.length === 0 && parsed.warnings.length === 0) {
+      warnings.push(
+        "Could not attach CPU profiling to this command (need a local node_modules/.bin tool). Dependency breakdown may be empty.",
+      );
+    }
+  } else if (anyNodeUnprofiled) {
     warnings.push(
       "Could not attach CPU profiling to this command (need a local node_modules/.bin tool). Dependency breakdown may be empty.",
     );
+  } else if (anyNonNode) {
+    notes.push("CPU profiling skipped (not a Node command)");
   }
-
-  const parsed = await parseCpuProfiles(profileDir, options.cwd, totalMs);
 
   return {
     steps,
@@ -171,7 +193,8 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
     output: combinedOutput,
     packages: parsed.packages,
     profileDir,
-    warnings: [...warnings, ...parsed.warnings],
+    warnings,
+    notes,
     interrupted: state.interrupted,
   };
 }

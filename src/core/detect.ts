@@ -66,7 +66,7 @@ function dependencyNames(pkg: z.infer<typeof packageJsonSchema> | null): Set<str
 }
 
 export async function detectPackageManager(cwd = process.cwd()): Promise<PackageManager> {
-  if (await exists(path.join(cwd, "bun.lockb"))) {
+  if ((await exists(path.join(cwd, "bun.lockb"))) || (await exists(path.join(cwd, "bun.lock")))) {
     return "bun";
   }
   if (await exists(path.join(cwd, "pnpm-lock.yaml"))) {
@@ -74,6 +74,9 @@ export async function detectPackageManager(cwd = process.cwd()): Promise<Package
   }
   if (await exists(path.join(cwd, "yarn.lock"))) {
     return "yarn";
+  }
+  if (await exists(path.join(cwd, "package-lock.json"))) {
+    return "npm";
   }
   return "npm";
 }

@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { formatDuration } from "../ui/format.js";
-
 export const severitySchema = z.enum(["critical", "warn", "info"]);
 export type Severity = z.infer<typeof severitySchema>;
+
+export const impactSchema = z.enum(["high", "medium", "low"]);
+export type Impact = z.infer<typeof impactSchema>;
 
 export const findingSchema = z.object({
   id: z.string().min(1),
@@ -11,7 +12,9 @@ export const findingSchema = z.object({
   title: z.string().min(1),
   evidence: z.string().min(1),
   fix: z.string().min(1),
-  estimatedSavings: z.string().min(1),
+  /** Qualitative impact — never an unmeasured time estimate. */
+  impact: impactSchema,
+  /** Internal sort weight only; not shown as a time claim. */
   savingsMs: z.number().nonnegative(),
 });
 
@@ -23,7 +26,19 @@ export interface CreateFindingInput {
   title: string;
   evidence: string;
   fix: string;
+  /** Preferred: explicit impact. Else derived from savingsMs weight. */
+  impact?: Impact;
   savingsMs: number;
+}
+
+export function impactFromWeight(savingsMs: number): Impact {
+  if (savingsMs >= 10_000) {
+    return "high";
+  }
+  if (savingsMs >= 5_000) {
+    return "medium";
+  }
+  return "low";
 }
 
 export function createFinding(input: CreateFindingInput): Finding {
@@ -33,14 +48,18 @@ export function createFinding(input: CreateFindingInput): Finding {
     title: input.title,
     evidence: input.evidence,
     fix: input.fix,
-    estimatedSavings: `~${formatDuration(input.savingsMs)}`,
+    impact: input.impact ?? impactFromWeight(input.savingsMs),
     savingsMs: input.savingsMs,
   };
   return findingSchema.parse(finding);
 }
 
 export function sortFindings(findings: Finding[]): Finding[] {
+  const impactRank: Record<Impact, number> = { high: 0, medium: 1, low: 2 };
   return [...findings].sort((a, b) => {
+    if (impactRank[a.impact] !== impactRank[b.impact]) {
+      return impactRank[a.impact] - impactRank[b.impact];
+    }
     if (b.savingsMs !== a.savingsMs) {
       return b.savingsMs - a.savingsMs;
     }
@@ -57,8 +76,8 @@ export function scoreFindings(findings: Finding[]): number {
   for (const finding of findings) {
     const severityPenalty =
       finding.severity === "critical" ? 12 : finding.severity === "warn" ? 7 : 3;
-    const savingsPenalty = Math.min(20, Math.round(finding.savingsMs / 2500));
-    score -= severityPenalty + savingsPenalty;
+    const impactPenalty = finding.impact === "high" ? 10 : finding.impact === "medium" ? 5 : 2;
+    score -= severityPenalty + impactPenalty;
   }
   return Math.max(0, Math.min(100, score));
 }

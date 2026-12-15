@@ -1,0 +1,11 @@
+{
+  "name": "pnpm-monorepo",
+  "private": true,
+  "scripts": {
+    "build": "echo monorepo-build"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

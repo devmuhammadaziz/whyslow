@@ -1,0 +1,7 @@
+{
+  "name": "bun-app",
+  "private": true,
+  "scripts": {
+    "build": "echo bun-skip-build"
+  }
+}

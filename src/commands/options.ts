@@ -10,4 +10,7 @@ export interface CommandOptions {
   runA?: string;
   runB?: string;
   commandHint?: string;
+  runs?: number;
+  saveLogs?: boolean;
+  yes?: boolean;
 }

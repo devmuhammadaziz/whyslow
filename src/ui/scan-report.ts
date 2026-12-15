@@ -78,13 +78,13 @@ export function printScanReport(
   if (model.findings.length === 0) {
     console.log("No slowdown findings. Nice.");
   } else {
-    console.log(color ? pc.bold("Findings (by estimated savings)") : "Findings");
+    console.log(color ? pc.bold("Findings (by impact)") : "Findings");
     for (const finding of model.findings) {
       const tag = severityTag(finding.severity, color);
       console.log(`\n${tag} ${finding.title}`);
       console.log(`  evidence: ${finding.evidence}`);
       console.log(`  fix:      ${finding.fix}`);
-      console.log(`  savings:  ${finding.estimatedSavings}`);
+      console.log(`  impact:   ${finding.impact}`);
     }
     console.log("");
   }

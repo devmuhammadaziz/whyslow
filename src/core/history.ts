@@ -5,7 +5,9 @@ import path from "node:path";
 import { execa } from "execa";
 import { z } from "zod";
 
+import { ensureWhyslowGitignored } from "./gitignore-ensure.js";
 import { HistoryError } from "./errors.js";
+import { redactUnknown } from "./redact.js";
 
 const runStepSchema = z.object({
   label: z.string(),
@@ -31,6 +33,9 @@ export interface SaveRunInput {
   steps: RunStep[];
   cwd?: string;
   meta?: Record<string, unknown>;
+  /** Full logs only when explicitly requested. */
+  rawLog?: string;
+  saveLogs?: boolean;
 }
 
 function runsDir(cwd: string): string {
@@ -58,9 +63,15 @@ export async function saveRun(input: SaveRunInput): Promise<RunRecord> {
 
   try {
     await mkdir(dir, { recursive: true });
+    await ensureWhyslowGitignored(cwd);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new HistoryError(`Failed to create history directory: ${message}`);
+  }
+
+  const meta: Record<string, unknown> = { ...(input.meta ?? {}) };
+  if (input.saveLogs && input.rawLog) {
+    meta["log"] = redactUnknown(input.rawLog);
   }
 
   const record: RunRecord = {
@@ -69,8 +80,13 @@ export async function saveRun(input: SaveRunInput): Promise<RunRecord> {
     command: input.command,
     gitCommit: await resolveGitCommit(cwd),
     totalMs: input.totalMs,
-    steps: input.steps,
-    ...(input.meta ? { meta: input.meta } : {}),
+    steps: input.steps.map((s) => ({
+      label: String(redactUnknown(s.label)),
+      durationMs: s.durationMs,
+    })),
+    ...(Object.keys(meta).length > 0
+      ? { meta: redactUnknown(meta) as Record<string, unknown> }
+      : {}),
   };
 
   const parsed = runRecordSchema.safeParse(record);
@@ -144,6 +160,10 @@ export async function listRunsByCommand(
 ): Promise<RunRecord[]> {
   const runs = await listRuns(cwd);
   return runs.filter((run) => run.command === command);
+}
+
+export function metaFlag(run: RunRecord, key: string): unknown {
+  return run.meta?.[key];
 }
 
 export async function resolveComparePair(

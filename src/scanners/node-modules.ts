@@ -1,14 +1,65 @@
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { createFinding, type Finding } from "../core/finding.js";
-import { directorySizeBytes, pathExists } from "../core/fs-walk.js";
+import { pathExists } from "../core/fs-walk.js";
 import { formatSize } from "../ui/format.js";
 
 interface InstalledPackage {
   name: string;
   version: string;
-  dir: string;
+  realDir: string;
+}
+
+async function directorySizeOnce(root: string, maxEntries = 50_000): Promise<number> {
+  let total = 0;
+  let count = 0;
+  const seen = new Set<string>();
+
+  async function walk(dir: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (count >= maxEntries) {
+        return;
+      }
+      const full = path.join(dir, entry.name);
+      let real: string;
+      try {
+        real = await realpath(full);
+      } catch {
+        continue;
+      }
+      if (seen.has(real)) {
+        continue;
+      }
+      seen.add(real);
+      if (entry.isDirectory() || entry.isSymbolicLink()) {
+        const st = await lstat(full).catch(() => null);
+        if (st?.isDirectory() || st?.isSymbolicLink()) {
+          await walk(real);
+        }
+        continue;
+      }
+      if (!entry.isFile()) {
+        continue;
+      }
+      count += 1;
+      try {
+        const s = await stat(real);
+        total += s.size;
+      } catch {
+        // skip
+      }
+    }
+  }
+
+  await walk(root);
+  return total;
 }
 
 async function collectPackages(dir: string, found: InstalledPackage[], depth = 0): Promise<void> {
@@ -22,8 +73,10 @@ async function collectPackages(dir: string, found: InstalledPackage[], depth = 0
     return;
   }
 
+  const seenReal = new Set(found.map((f) => f.realDir));
+
   for (const entry of entries) {
-    if (!entry.isDirectory()) {
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) {
       continue;
     }
     const full = path.join(dir, entry.name);
@@ -31,8 +84,17 @@ async function collectPackages(dir: string, found: InstalledPackage[], depth = 0
       await collectPackages(full, found, depth + 1);
       continue;
     }
+    let realDir: string;
     try {
-      const raw = await readFile(path.join(full, "package.json"), "utf8");
+      realDir = await realpath(full);
+    } catch {
+      continue;
+    }
+    if (seenReal.has(realDir)) {
+      continue;
+    }
+    try {
+      const raw = await readFile(path.join(realDir, "package.json"), "utf8");
       const json: unknown = JSON.parse(raw);
       if (
         typeof json === "object" &&
@@ -42,12 +104,13 @@ async function collectPackages(dir: string, found: InstalledPackage[], depth = 0
         typeof json.name === "string" &&
         typeof json.version === "string"
       ) {
-        found.push({ name: json.name, version: json.version, dir: full });
+        found.push({ name: json.name, version: json.version, realDir });
+        seenReal.add(realDir);
       }
     } catch {
       // not a package
     }
-    const nested = path.join(full, "node_modules");
+    const nested = path.join(realDir, "node_modules");
     if (await pathExists(nested)) {
       await collectPackages(nested, found, depth + 1);
     }
@@ -61,7 +124,7 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
   }
 
   const findings: Finding[] = [];
-  const size = await directorySizeBytes(nm);
+  const size = await directorySizeOnce(nm);
   const sizeMb = size / (1024 * 1024);
 
   if (sizeMb >= 400) {
@@ -70,7 +133,7 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
         id: "node-modules-huge",
         severity: sizeMb >= 800 ? "critical" : "warn",
         title: "node_modules is very large",
-        evidence: `node_modules is ${formatSize(size)} on disk`,
+        evidence: `node_modules is ${formatSize(size)} on disk (symlink-resolved)`,
         fix: "Prune unused deps, switch to pnpm for dedupe, and avoid committing generated folders.",
         savingsMs: sizeMb >= 800 ? 20_000 : 8_000,
       }),
@@ -81,7 +144,7 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
         id: "node-modules-large",
         severity: "info",
         title: "node_modules is fairly large",
-        evidence: `node_modules is ${formatSize(size)} on disk`,
+        evidence: `node_modules is ${formatSize(size)} on disk (symlink-resolved)`,
         fix: "Audit dependencies with a size tool and remove unused packages.",
         savingsMs: 3_000,
       }),

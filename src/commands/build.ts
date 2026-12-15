@@ -1,26 +1,28 @@
-import pc from "picocolors";
-
 import { mergeStepsWithPhases, parseBuildOutput } from "../analyzers/phases.js";
+import { detectCacheHits, suggestUncachedMeasurement } from "../core/cache-detect.js";
 import { detectFrameworks } from "../core/detect.js";
 import { saveRun } from "../core/history.js";
 import { analyzeImportSizes } from "../core/imports.js";
+import { detectRunKind, type RunKind } from "../core/run-kind.js";
 import { cleanupProfileDir, runBuildSegments } from "../core/runner.js";
+import { withSchema } from "../core/schema.js";
 import { resolveBuildSegments } from "../core/scripts.js";
-import { renderBarChart } from "../ui/chart.js";
-import { formatDuration, formatSize } from "../ui/format.js";
-import { renderReportFooter } from "../ui/report.js";
-import { buildSuggestions, pickBottleneck } from "../ui/suggestions.js";
+import { median, medianSteps, range } from "../core/stats.js";
+import { printBuildReport } from "../ui/build-report.js";
+import { buildSuggestions, isFastBuild, pickBottleneck } from "../ui/suggestions.js";
 
 import type { CommandOptions } from "./options.js";
 
 export interface BuildCommandOptions extends CommandOptions {
   cwd?: string;
   passthrough?: string[];
-  /** When true, skip console output (used by `whyslow --run`). */
   silent?: boolean;
+  runs?: number;
+  saveLogs?: boolean;
 }
 
 export interface BuildResultJson {
+  schemaVersion: number;
   command: string;
   exitCode: number;
   totalMs: number;
@@ -31,6 +33,13 @@ export interface BuildResultJson {
   suggestions: string[];
   only?: Array<{ file: string; sizeBytes: number; importSizeBytes: number }>;
   warnings: string[];
+  notes: string[];
+  alreadyFast: boolean;
+  cached: boolean;
+  runKind: RunKind;
+  runs?: number;
+  medianMs?: number;
+  rangeMs?: { min: number; max: number };
   runId?: string;
 }
 
@@ -44,6 +53,7 @@ function useColor(): boolean {
 export async function runBuild(options: BuildCommandOptions = {}): Promise<BuildResultJson> {
   const cwd = options.cwd ?? process.cwd();
   const passthrough = options.passthrough ?? [];
+  const runCount = Math.max(1, Math.min(options.runs ?? 1, 20));
 
   let onlyAnalysis: BuildResultJson["only"];
   if (options.only) {
@@ -52,33 +62,89 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
 
   const { displayCommand, segments } = await resolveBuildSegments(cwd, passthrough);
   const frameworks = await detectFrameworks(cwd);
+  const runKind = await detectRunKind(cwd);
 
-  const ran = await runBuildSegments({
-    cwd,
-    segments,
-    ...(options.json || options.silent ? { jsonMode: true } : {}),
-  });
-  const parsed = parseBuildOutput(ran.output, frameworks);
-  const warnings = [...ran.warnings];
-  if (parsed.warning) {
-    warnings.push(parsed.warning);
+  const totals: number[] = [];
+  const stepRuns: Array<Array<{ label: string; durationMs: number }>> = [];
+  const packagesAcc: BuildResultJson["dependencies"] = [];
+  const warnings: string[] = [];
+  const notes: string[] = [];
+  let exitCode = 0;
+  let combinedOutput = "";
+  let lastProfileDir = "";
+  let phases: BuildResultJson["phases"] = [];
+
+  for (let i = 0; i < runCount; i += 1) {
+    const ran = await runBuildSegments({
+      cwd,
+      segments,
+      ...(options.json || options.silent ? { jsonMode: true } : {}),
+    });
+    lastProfileDir = ran.profileDir;
+    combinedOutput += ran.output;
+    warnings.push(...ran.warnings);
+    notes.push(...ran.notes);
+    totals.push(ran.totalMs);
+    exitCode = ran.exitCode;
+    const parsed = parseBuildOutput(ran.output, frameworks);
+    if (parsed.warning && i === runCount - 1) {
+      warnings.push(parsed.warning);
+    }
+    phases = parsed.phases;
+    const segmentSteps = ran.steps.map((s) => ({ label: s.label, durationMs: s.durationMs }));
+    stepRuns.push(mergeStepsWithPhases(segmentSteps, parsed.phases));
+    if (packagesAcc.length === 0) {
+      packagesAcc.push(
+        ...ran.packages.map((p) => ({
+          label: p.label,
+          durationMs: p.durationMs,
+          percent: p.percent,
+        })),
+      );
+    }
+    await cleanupProfileDir(ran.profileDir);
+    if (ran.exitCode !== 0) {
+      break;
+    }
   }
 
-  const segmentSteps = ran.steps.map((s) => ({
-    label: s.label,
-    durationMs: s.durationMs,
+  const totalMs = runCount > 1 ? median(totals) : (totals[0] ?? 0);
+  const steps = runCount > 1 ? medianSteps(stepRuns) : (stepRuns[0] ?? []);
+  const cache = detectCacheHits(combinedOutput);
+  const cacheTip = suggestUncachedMeasurement(cache.signals);
+  if (cacheTip) {
+    notes.push(cacheTip);
+  }
+  if (cache.cached) {
+    notes.push("Run marked cached (cache signals detected in build output).");
+  }
+
+  const alreadyFast = isFastBuild(totalMs);
+  const pkgSelf = packagesAcc.map((p) => ({
+    label: p.label,
+    hitCount: 0,
+    percent: p.percent,
+    durationMs: p.durationMs,
   }));
-  const steps = mergeStepsWithPhases(segmentSteps, parsed.phases);
-  const suggestions = buildSuggestions({ steps, packages: ran.packages });
-  const bottleneck = pickBottleneck(steps, ran.packages);
+  const suggestions = alreadyFast ? [] : buildSuggestions({ steps, packages: pkgSelf, totalMs });
+  const bottleneck = alreadyFast ? null : pickBottleneck(steps, pkgSelf, totalMs);
 
   let runId: string | undefined;
   try {
     const saved = await saveRun({
       cwd,
       command: "build",
-      totalMs: ran.totalMs,
+      totalMs,
       steps,
+      saveLogs: options.saveLogs === true,
+      ...(options.saveLogs ? { rawLog: combinedOutput } : {}),
+      meta: {
+        cached: cache.cached,
+        cacheSignals: cache.signals,
+        runKind,
+        runs: runCount,
+        ...(runCount > 1 ? { medianMs: totalMs, rangeMs: range(totals) } : {}),
+      },
     });
     runId = saved.id;
   } catch (error) {
@@ -86,102 +152,37 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
     warnings.push(`Failed to save run history: ${message}`);
   }
 
-  await cleanupProfileDir(ran.profileDir);
+  if (lastProfileDir) {
+    await cleanupProfileDir(lastProfileDir);
+  }
 
-  const result: BuildResultJson = {
+  const result = withSchema({
     command: displayCommand,
-    exitCode: ran.exitCode,
-    totalMs: ran.totalMs,
+    exitCode,
+    totalMs,
     steps,
-    phases: parsed.phases,
-    dependencies: ran.packages.map((p) => ({
-      label: p.label,
-      durationMs: p.durationMs,
-      percent: p.percent,
-    })),
+    phases,
+    dependencies: packagesAcc,
     bottleneck,
     suggestions,
-    warnings,
+    warnings: [...new Set(warnings)],
+    notes: [...new Set(notes)],
+    alreadyFast,
+    cached: cache.cached,
+    runKind,
+    ...(runCount > 1 ? { runs: runCount, medianMs: totalMs, rangeMs: range(totals) } : {}),
     ...(onlyAnalysis ? { only: onlyAnalysis } : {}),
     ...(runId ? { runId } : {}),
-  };
+  });
 
   if (!options.silent) {
     if (options.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      printHumanReport(result, useColor());
+      printBuildReport(result, useColor());
     }
     process.exitCode = result.exitCode;
   }
 
   return result;
-}
-
-function printHumanReport(result: BuildResultJson, color: boolean): void {
-  const heading = color ? pc.bold("whyslow build") : "whyslow build";
-  console.log("");
-  console.log(heading);
-  console.log(`Command: ${result.command}`);
-  console.log(`Total:   ${formatDuration(result.totalMs)}`);
-  console.log("");
-
-  if (result.steps.length > 0) {
-    console.log(color ? pc.bold("Steps") : "Steps");
-    const stepsTotal = result.steps.reduce((sum, s) => sum + s.durationMs, 0);
-    console.log(
-      renderBarChart(
-        result.steps.map((s) => ({ label: s.label, durationMs: s.durationMs })),
-        { useColor: color, totalMs: stepsTotal > 0 ? stepsTotal : result.totalMs },
-      ),
-    );
-    console.log("");
-  }
-
-  if (result.dependencies.length > 0) {
-    console.log(
-      color ? pc.bold("Dependencies / plugins (CPU self-time)") : "Dependencies / plugins",
-    );
-    console.log(
-      renderBarChart(
-        result.dependencies.map((d) => ({ label: d.label, durationMs: d.durationMs })),
-        {
-          useColor: color,
-          totalMs: result.dependencies.reduce((sum, d) => sum + d.durationMs, 0),
-        },
-      ),
-    );
-    console.log("");
-  }
-
-  if (result.only && result.only.length > 0) {
-    console.log(
-      color ? pc.bold("Heaviest files by import size (--only)") : "Heaviest files (--only)",
-    );
-    console.log(
-      "(Full build still ran; this ranks files inside --only by local import tree size.)",
-    );
-    for (const row of result.only.slice(0, 10)) {
-      console.log(
-        `  ${row.file}  ${formatSize(row.importSizeBytes)} imports  (${formatSize(row.sizeBytes)} file)`,
-      );
-    }
-    console.log("");
-  }
-
-  console.log(
-    renderReportFooter(
-      result.steps.map((s) => ({ label: s.label, durationMs: s.durationMs })),
-      { useColor: color, suggestions: result.suggestions },
-    ),
-  );
-
-  for (const warning of result.warnings) {
-    console.log(color ? pc.yellow(`Warning: ${warning}`) : `Warning: ${warning}`);
-  }
-
-  if (result.exitCode !== 0) {
-    const msg = `Build failed with exit code ${String(result.exitCode)}. Fix the build error and re-run.`;
-    console.log(color ? pc.red(msg) : msg);
-  }
 }

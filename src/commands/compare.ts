@@ -69,13 +69,20 @@ function printCompare(result: CompareResult): void {
 
   console.log("");
   const totalLine = `Total: ${formatDuration(result.before.totalMs)} → ${formatDuration(result.after.totalMs)}  ${formatSigned(result.totalDeltaMs)}`;
-  const totalKind =
-    result.totalPercent !== null && result.totalPercent >= 20
+  const totalKind = result.stepsDiffer
+    ? "unchanged"
+    : result.totalPercent !== null && result.totalPercent >= 20
       ? "regression"
       : result.totalPercent !== null && result.totalPercent <= -20
         ? "improvement"
         : "unchanged";
   console.log(colorDelta(totalLine, totalKind, color));
+  if (result.stepsDifferNote) {
+    console.log(color ? pc.yellow(result.stepsDifferNote) : result.stepsDifferNote);
+  }
+  for (const note of result.honestyNotes) {
+    console.log(color ? pc.dim(note) : note);
+  }
   console.log(color ? pc.bold(result.verdict) : result.verdict);
   console.log("");
 }

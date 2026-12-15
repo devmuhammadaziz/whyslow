@@ -24,12 +24,16 @@ import type { CommandOptions } from "./commands/options.js";
 import { runScan } from "./commands/scan.js";
 import { runTest } from "./commands/test.js";
 import { WhySlowError } from "./core/errors.js";
+import { installProcessGuards } from "./core/process-registry.js";
 import { maybeShowWelcome } from "./ui/welcome.js";
 
 const globalOptionsSchema = z.object({
   json: z.boolean().optional(),
   only: z.string().optional(),
   run: z.boolean().optional(),
+  runs: z.coerce.number().optional(),
+  saveLogs: z.boolean().optional(),
+  yes: z.boolean().optional(),
 });
 
 function passthroughArgs(): string[] {
@@ -47,6 +51,9 @@ function toOptions(raw: unknown, extra: Partial<CommandOptions> = {}): CommandOp
     ...(parsed.json ? { json: true } : {}),
     ...(parsed.only ? { only: parsed.only } : {}),
     ...(parsed.run ? { run: true } : {}),
+    ...(parsed.runs !== undefined ? { runs: parsed.runs } : {}),
+    ...(parsed.saveLogs ? { saveLogs: true } : {}),
+    ...(parsed.yes ? { yes: true } : {}),
     ...(passthrough.length > 0 ? { passthrough } : {}),
     ...extra,
   };
@@ -65,6 +72,16 @@ async function withErrors(fn: () => Promise<unknown>): Promise<void> {
   }
 }
 
+function printOsNote(): void {
+  if (process.platform === "darwin") {
+    return;
+  }
+  console.error("Note: whyslow v1 is tested on macOS only; continuing anyway on this OS.");
+}
+
+installProcessGuards();
+printOsNote();
+
 const program = new Command();
 
 program
@@ -74,6 +91,9 @@ program
   .option("--json", "Machine-readable JSON output")
   .option("--only <path>", "Scope analysis to a folder or file")
   .option("--run", "Also execute a timed build and merge results")
+  .option("--runs <n>", "Repeat build n times and report median (default 1)", (v) => Number(v))
+  .option("--save-logs", "Persist redacted raw logs in .whyslow/runs (off by default)")
+  .option("--yes", "Confirm production deploy without a prompt")
   .addHelpText("after", ROOT_HELP)
   .action(async () => {
     await withErrors(async () => runScan(toOptions(program.opts())));
@@ -99,6 +119,7 @@ program
   .command("build")
   .description("Profile the project build")
   .allowExcessArguments(true)
+  .option("--runs <n>", "Repeat build n times and report median", (v) => Number(v))
   .addHelpText("after", BUILD_HELP)
   .action(async (_args: unknown, cmd: Command) => {
     await withErrors(async () => runBuild(toOptions(cmd.optsWithGlobals())));
@@ -160,6 +181,7 @@ program
   .command("deploy")
   .description("Profile a deploy command (pass after --)")
   .allowExcessArguments(true)
+  .option("--yes", "Confirm production deploy without a prompt")
   .addHelpText("after", DEPLOY_HELP)
   .action(async (_args: unknown, cmd: Command) => {
     await withErrors(async () => runDeploy(toOptions(cmd.optsWithGlobals())));
@@ -183,7 +205,7 @@ program
 
 program
   .command("doctor")
-  .description("Check Node, git, and Docker (writes nothing)")
+  .description("Check Node, git, package manager, Docker, bun, and .whyslow writability")
   .addHelpText("after", DOCTOR_HELP)
   .action(async (_args: unknown, cmd: Command) => {
     await withErrors(async () => runDoctor(toOptions(cmd.optsWithGlobals())));

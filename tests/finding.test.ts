@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createFinding, scoreFindings, sortFindings, topFixes } from "../src/core/finding.js";
 
 describe("findings helpers", () => {
-  it("sorts by estimated savings then severity", () => {
+  it("sorts by impact then savings weight then severity", () => {
     const findings = [
       createFinding({
         id: "a",
