@@ -12,6 +12,5 @@ describe("VERSION", () => {
       version: string;
     };
     expect(VERSION).toBe(pkg.version);
-    expect(VERSION).toBe("1.0.0");
   });
 });
