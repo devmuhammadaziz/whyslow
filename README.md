@@ -8,7 +8,7 @@ macOS-first Node.js CLI. Everything runs locally. Run history stays in `.whyslow
 
 ```bash
 npm i -g getwhyslow
-whyslow --version   # 1.0.0
+whyslow --version   # 1.0.1
 ```
 
 Requires **Node 20+**. Verify your machine:

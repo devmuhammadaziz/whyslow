@@ -1,6 +1,6 @@
 {
   "name": "getwhyslow",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Find out WHY a project is slow — local-first CLI for builds, bundles, and config",
   "type": "module",
   "bin": {
@@ -49,5 +49,13 @@
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.26.1",
     "vitest": "^3.0.8"
+  },
+  "homepage": "https://getwhyslow.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devmuhammadaziz/whyslow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/devmuhammadaziz/whyslow/issues"
   }
 }
