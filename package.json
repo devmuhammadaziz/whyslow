@@ -1,5 +1,5 @@
 {
-  "name": "@devmuhammadaziz/whyslow",
+  "name": "whyslowjs",
   "version": "1.0.0",
   "description": "Find out WHY a project is slow — local-first CLI for builds, bundles, and config",
   "type": "module",
