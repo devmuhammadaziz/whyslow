@@ -1,10 +1,10 @@
 {
-  "name": "whyslow",
+  "name": "whyslow-cli",
   "version": "1.0.0",
   "description": "Find out WHY a project is slow — local-first CLI for builds, bundles, and config",
   "type": "module",
   "bin": {
-    "whyslow": "./dist/cli.js"
+    "whyslow": "dist/cli.js"
   },
   "files": [
     "dist",
