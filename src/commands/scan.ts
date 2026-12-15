@@ -1,86 +1,82 @@
+import { execa } from "execa";
 import pc from "picocolors";
 
 import {
   createFinding,
+  scoreExplanation,
   scoreFindings,
   sortFindings,
-  topFixes,
   type Finding,
 } from "../core/finding.js";
+import { pathExists } from "../core/fs-walk.js";
 import { saveRun } from "../core/history.js";
-import { detectMonorepo } from "../core/monorepo.js";
 import { withSchema } from "../core/schema.js";
+import { filterIgnored, loadWhySlowRc } from "../core/whyslowrc.js";
 import { runStaticScan } from "../scanners/run-static.js";
-import { printScanReport } from "../ui/scan-report.js";
+import { printExportPrompt, printFixPlan, printScanReport } from "../ui/scan-report.js";
 
 import { runBuild, type BuildResultJson } from "./build.js";
-import type { CommandOptions } from "./options.js";
+import type { ScanCommandOptions, ScanResultJson } from "./scan-types.js";
 
-export interface ScanCommandOptions extends CommandOptions {
-  path?: string;
-  run?: boolean;
-}
-
-export interface ScanResultJson {
-  schemaVersion: number;
-  score: number;
-  findings: Finding[];
-  topFixes: string[];
-  mode: "project" | "folder" | "file";
-  target: string;
-  fileGraph?: {
-    entry: string;
-    totalBytes: number;
-    bundleMs: number;
-    heaviest: Array<{ path: string; bytes: number }>;
-  };
-  build?: {
-    totalMs: number;
-    exitCode: number;
-    steps: Array<{ label: string; durationMs: number }>;
-  };
-  monorepo?: { apps: string[]; tools: string[] };
-  warnings: string[];
-  runId?: string;
-}
+export type { ScanCommandOptions, ScanResultJson } from "./scan-types.js";
 
 function findingsFromBuild(build: BuildResultJson): Finding[] {
-  const findings: Finding[] = [];
-  if (build.bottleneck) {
-    findings.push(
-      createFinding({
-        id: "build-bottleneck",
-        severity: build.bottleneck.durationMs > 10_000 ? "critical" : "warn",
-        title: `Build bottleneck: ${build.bottleneck.label}`,
-        evidence: `${build.bottleneck.label} took the most time in a timed build (${String(Math.round(build.bottleneck.durationMs))}ms measured)`,
-        fix: build.suggestions[0] ?? `Investigate and optimize "${build.bottleneck.label}".`,
-        savingsMs: Math.round(build.bottleneck.durationMs * 0.5),
-      }),
-    );
+  if (!build.bottleneck) {
+    return [];
   }
-  for (const dep of build.dependencies.slice(0, 3)) {
-    if (dep.percent < 15) {
-      continue;
-    }
-    findings.push(
-      createFinding({
-        id: `build-dep-${dep.label}`,
-        severity: dep.percent >= 30 ? "warn" : "info",
-        title: `CPU-heavy package during build: ${dep.label}`,
-        evidence: `${dep.label} used ~${String(Math.round(dep.percent))}% of profiled self-time (measured)`,
-        fix: `Profile or replace ${dep.label}; cache its work if it is an image/compiler plugin.`,
-        savingsMs: Math.round(dep.durationMs * 0.4),
-      }),
-    );
+  return [
+    createFinding({
+      id: "build-bottleneck",
+      severity: build.bottleneck.durationMs > 10_000 ? "critical" : "warn",
+      title: `Build bottleneck: ${build.bottleneck.label}`,
+      evidence: `${build.bottleneck.label} took ${String(Math.round(build.bottleneck.durationMs))}ms (measured)`,
+      why: "This step dominates wall-clock build time in the timed run.",
+      fix: build.suggestions[0] ?? `Optimize "${build.bottleneck.label}".`,
+      effort: "1 hour",
+      impact: "high",
+      confidence: "measured",
+    }),
+  ];
+}
+
+async function measureTypecheck(cwd: string): Promise<number | undefined> {
+  if (!(await pathExists(`${cwd}/tsconfig.json`))) {
+    return undefined;
   }
-  return findings;
+  const start = performance.now();
+  try {
+    await execa("npx", ["tsc", "--noEmit", "-p", "tsconfig.json"], {
+      cwd,
+      reject: false,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return performance.now() - start;
+  } catch {
+    return undefined;
+  }
 }
 
 function useColor(): boolean {
-  if (process.env["NO_COLOR"] !== undefined) {
-    return false;
+  return process.env["NO_COLOR"] === undefined && process.stdout.isTTY;
+}
+
+function buildNextSteps(findings: Finding[], hasBuild: boolean): string[] {
+  const steps: string[] = [];
+  if (findings.some((f) => f.id.includes("build") || f.id.includes("tsconfig"))) {
+    steps.push("Run `whyslow build` to measure which step actually dominates.");
   }
-  return process.stdout.isTTY;
+  if (findings.some((f) => f.id.includes("docker"))) {
+    steps.push("Run `whyslow docker` for Dockerfile ordering and layer timings.");
+  }
+  if (findings.some((f) => f.id.includes("test") || f.id.includes("jest"))) {
+    steps.push("Run `whyslow test` to list the slowest tests.");
+  }
+  if (!hasBuild) {
+    steps.push("Optional: `whyslow scan --run` to merge a timed build into this report.");
+  }
+  steps.push("Generate a checklist with `whyslow scan --fix-plan`.");
+  return steps.slice(0, 4);
 }
 
 export async function runScan(options: ScanCommandOptions = {}): Promise<ScanResultJson> {
@@ -89,17 +85,26 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
   const color = useColor();
   const warnings: string[] = [];
 
-  const mono = await detectMonorepo(cwd);
-  if (mono.isMonorepo && !target) {
-    const msg = `Monorepo root detected, this measures all apps together. Use --only apps/<name> or run inside the app`;
+  let measuredTypecheckMs: number | undefined;
+  if (options.run) {
+    measuredTypecheckMs = await measureTypecheck(cwd);
+  }
+
+  const staticResult = await runStaticScan(cwd, target, {
+    includeTests: options.includeTests === true,
+    ...(measuredTypecheckMs !== undefined ? { measuredTypecheckMs } : {}),
+  });
+  warnings.push(...staticResult.warnings);
+
+  if (staticResult.context.isMonorepo && !target) {
+    const msg =
+      "Monorepo root detected, this measures all apps together. Use --only apps/<name> or run inside the app";
     console.log(color ? pc.yellow(msg) : msg);
-    if (mono.apps.length > 0) {
-      console.log(`Apps: ${mono.apps.join(", ")}`);
+    if (staticResult.context.apps.length > 0) {
+      console.log(`Apps: ${staticResult.context.apps.join(", ")}`);
     }
   }
 
-  const staticResult = await runStaticScan(cwd, target);
-  warnings.push(...staticResult.warnings);
   const projectRoot = staticResult.projectRoot;
   let findings = [...staticResult.findings];
   let buildSummary: ScanResultJson["build"];
@@ -126,9 +131,10 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
     }
   }
 
-  findings = sortFindings(findings);
+  const rc = await loadWhySlowRc(projectRoot);
+  findings = sortFindings(filterIgnored(findings, rc.ignore));
   const score = scoreFindings(findings);
-  const fixes = topFixes(findings, 3);
+  const nextSteps = buildNextSteps(findings, Boolean(buildSummary));
 
   let runId: string | undefined;
   try {
@@ -136,26 +142,25 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
       cwd: projectRoot,
       command: "scan",
       totalMs: buildSummary?.totalMs ?? 0,
-      steps: findings.slice(0, 20).map((f) => ({
-        label: f.id,
-        durationMs: f.savingsMs,
-      })),
-      meta: {
-        ...(mono.isMonorepo ? { monorepo: true, apps: mono.apps } : {}),
-      },
+      steps: findings.slice(0, 20).map((f) => ({ label: f.id, durationMs: f.savingsMs })),
     });
     runId = saved.id;
   } catch {
-    // History is best-effort for scan.
+    // best-effort
   }
 
   const result = withSchema({
     score,
     findings,
-    topFixes: fixes,
+    topFixes: findings
+      .filter((f) => f.relevant)
+      .slice(0, 10)
+      .map((f) => f.fix),
     mode: staticResult.mode,
     target: staticResult.target,
+    scoreExplanation: scoreExplanation(),
     warnings,
+    nextSteps,
     ...(staticResult.fileGraph
       ? {
           fileGraph: {
@@ -167,9 +172,20 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
         }
       : {}),
     ...(buildSummary ? { build: buildSummary } : {}),
-    ...(mono.isMonorepo ? { monorepo: { apps: mono.apps, tools: mono.tools } } : {}),
+    ...(staticResult.context.isMonorepo
+      ? { monorepo: { apps: staticResult.context.apps, tools: [] } }
+      : {}),
     ...(runId ? { runId } : {}),
   });
+
+  if (options.fixPlan) {
+    printFixPlan(findings);
+    return result;
+  }
+  if (options.exportPrompt) {
+    printExportPrompt(findings, result.target);
+    return result;
+  }
 
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
@@ -177,9 +193,10 @@ export async function runScan(options: ScanCommandOptions = {}): Promise<ScanRes
     printScanReport({
       score: result.score,
       findings: result.findings,
-      topFixes: result.topFixes,
       mode: result.mode,
       target: result.target,
+      verbose: options.verbose === true,
+      nextSteps: result.nextSteps,
       ...(result.fileGraph
         ? {
             fileGraph: {

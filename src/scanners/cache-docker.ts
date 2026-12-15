@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { createFinding, type Finding } from "../core/finding.js";
 import { directorySizeBytes, pathExists, readTextIfExists } from "../core/fs-walk.js";
+import { impactForMissingCache, type ProjectContext } from "../core/project-context.js";
 import { formatSize } from "../ui/format.js";
 
 async function hasAny(cwd: string, files: string[]): Promise<boolean> {
@@ -13,30 +14,33 @@ async function hasAny(cwd: string, files: string[]): Promise<boolean> {
   return false;
 }
 
-export async function scanCacheAndDocker(cwd: string): Promise<Finding[]> {
+export async function scanCacheAndDocker(cwd: string, ctx?: ProjectContext): Promise<Finding[]> {
   const findings: Finding[] = [];
 
-  const hasBuildCacheMarker = await hasAny(cwd, [
-    "turbo.json",
-    "nx.json",
-    ".turbo",
-    ".nx",
-    "cache",
-    ".cache",
-  ]);
+  const hasBuildCacheMarker = await hasAny(cwd, ["turbo.json", "nx.json", ".turbo", ".nx"]);
 
   const pkgText = await readTextIfExists(path.join(cwd, "package.json"));
   const pkgHasBuild = pkgText?.includes('"build"') ?? false;
 
   if (pkgHasBuild && !hasBuildCacheMarker) {
+    const decided = ctx
+      ? impactForMissingCache(ctx)
+      : { impact: "medium" as const, relevant: true };
     findings.push(
       createFinding({
         id: "missing-build-cache",
-        severity: "info",
+        severity: decided.impact === "high" ? "warn" : "info",
         title: "No build cache configuration detected",
-        evidence: "No turbo/nx/.cache markers found alongside a build script",
-        fix: "Add a persistent build cache (Turbo/Nx remote cache, or CI dependency caching).",
-        savingsMs: 12_000,
+        evidence: "No turbo.json / nx.json found alongside a build script",
+        why: "Without a persistent cache, CI and monorepo builds redo work that could be restored.",
+        fix: "Add Turbo/Nx remote cache, or cache node_modules in CI.",
+        fixSnippet:
+          "# .github/workflows/ci.yml\n- uses: actions/cache@v4\n  with:\n    path: ~/.npm\n    key: npm-${{ hashFiles('**/package-lock.json') }}",
+        effort: "10 minutes",
+        impact: decided.impact,
+        confidence: "heuristic",
+        relevant: decided.relevant,
+        ...(decided.reason ? { notRelevantReason: decided.reason } : {}),
       }),
     );
   }
@@ -51,8 +55,12 @@ export async function scanCacheAndDocker(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: "Dockerfile without .dockerignore",
         evidence: "Dockerfile present but .dockerignore is missing",
-        fix: "Add a .dockerignore that excludes node_modules, .git, dist, and local caches.",
-        savingsMs: 15_000,
+        why: "Docker sends the whole tree as context, so node_modules/.git bloat every build upload.",
+        fix: "Add a .dockerignore excluding node_modules, .git, dist, and caches.",
+        fixSnippet: "node_modules\n.git\ndist\n.whyslow\ncoverage\n",
+        effort: "1 minute",
+        impact: "high",
+        confidence: "verified",
       }),
     );
   }
@@ -81,8 +89,12 @@ export async function scanCacheAndDocker(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: `Large unignored folder: ${name}`,
         evidence: `${name}/ is ${formatSize(size)} and not clearly ignored in .gitignore`,
-        fix: `Add ${name}/ to .gitignore (and .dockerignore) so it is not copied or watched.`,
-        savingsMs: 7_000,
+        why: "Unignored build artifacts get copied into Docker contexts and watched by tooling.",
+        fix: `Add ${name}/ to .gitignore and .dockerignore.`,
+        fixSnippet: `${name}/`,
+        effort: "1 minute",
+        impact: "medium",
+        confidence: "verified",
       }),
     );
   }

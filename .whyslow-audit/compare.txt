@@ -1,0 +1,17 @@
+
+whyslow compare
+Before: 7eba86b5 (build, 190ms)
+After:  01dca0e0 (build, 297ms)
+
+  vite build                   41ms →     54ms  +13ms (+32%)
+
+Total: 190ms → 297ms  +106ms
+single run each, timing variance can be 10-30%
+Verdict: STABLE — no meaningful change.
+
+Next steps
+  1. Run `whyslow build` again after changes, then `whyslow compare`.
+  2. Use `whyslow compare --git HEAD~1` to compare against a previous commit.
+  3. Run `whyslow scan` if the regression looks config/dependency related.
+
+EXIT:0

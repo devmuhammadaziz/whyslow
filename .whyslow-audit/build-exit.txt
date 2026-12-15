@@ -1,0 +1,20 @@
+
+whyslow build
+Command: yarn run build
+Total:   34ms
+Kind:    warm
+
+Steps
+node  ████████████████████████      34ms  100%
+
+Build is already fast (34ms). Nothing to fix.
+
+Warning: Could not attach CPU profiling to this command (need a local node_modules/.bin tool). Dependency breakdown may be empty.
+Warning: Could not parse Vite phase timings; using wall-clock total only.
+Build failed with exit code 7. Fix the build error and re-run.
+Next steps
+  1. Fix the build error, then re-run `whyslow build`.
+  2. Run `whyslow compare` after another build to see deltas.
+  3. Run `whyslow scan` for static slowdown causes without waiting on a build.
+
+EXIT:0

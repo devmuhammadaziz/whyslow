@@ -112,6 +112,12 @@ function printReport(result: DoctorResultJson): void {
         : "Fix required checks above, then re-run `whyslow doctor`.",
     );
   }
+  console.log("");
+  console.log(color ? pc.bold("Next steps") : "Next steps");
+  console.log("  1. Run `whyslow scan` for static slowdown findings.");
+  console.log("  2. Run `whyslow build` to measure the real build bottleneck.");
+  console.log("  3. Run `whyslow --help` for command examples.");
+  console.log("");
 }
 
 /**

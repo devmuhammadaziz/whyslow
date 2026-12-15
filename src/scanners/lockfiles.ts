@@ -26,8 +26,12 @@ export async function scanLockfiles(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: "No lockfile found",
         evidence: "Missing package-lock.json / yarn.lock / pnpm-lock.yaml / bun.lock*",
-        fix: "Commit a single lockfile so installs are reproducible and cacheable in CI.",
-        savingsMs: 10_000,
+        why: "Without a lockfile, installs are non-reproducible and CI caches cannot key reliably.",
+        fix: "Commit a single lockfile for your package manager.",
+        fixSnippet: "npm i --package-lock-only   # or pnpm install / yarn / bun install",
+        effort: "1 minute",
+        impact: "high",
+        confidence: "verified",
       }),
     ];
   }
@@ -39,8 +43,12 @@ export async function scanLockfiles(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: "Multiple lockfiles detected",
         evidence: present.join(", "),
-        fix: "Keep one package manager and delete the extra lockfiles to avoid install thrash.",
-        savingsMs: 8_000,
+        why: "Multiple lockfiles confuse which installer CI/local tooling should use and thrash installs.",
+        fix: "Keep one package manager and delete the extra lockfiles.",
+        fixSnippet: "rm yarn.lock   # example: keep only package-lock.json",
+        effort: "1 minute",
+        impact: "medium",
+        confidence: "verified",
       }),
     ];
   }

@@ -10,9 +10,9 @@ import {
   analyzeDockerfile,
   findDockerfile,
   suggestDockerOrder,
-  type DockerStaticFinding,
 } from "../analyzers/docker/static.js";
 import { WhySlowError } from "../core/errors.js";
+import type { Finding } from "../core/finding.js";
 import { saveRun } from "../core/history.js";
 import { renderBarChart } from "../ui/chart.js";
 import { formatDuration, formatSize } from "../ui/format.js";
@@ -30,7 +30,7 @@ export interface DockerCommandOptions extends CommandOptions {
 export interface DockerResultJson {
   dockerfile: string;
   dockerAvailable: boolean;
-  findings: DockerStaticFinding[];
+  findings: Finding[];
   layers: DockerLayer[];
   history: HistoryLayer[];
   suggestions: string[];
@@ -73,8 +73,19 @@ function printReport(result: DockerResultJson): void {
             ? pc.yellow(tag)
             : pc.cyan(tag);
       console.log(`\n${colored} ${finding.title}`);
-      console.log(`  evidence: ${finding.evidence}`);
-      console.log(`  fix:      ${finding.fix}`);
+      console.log(`  evidence:   ${finding.evidence}`);
+      console.log(`  why:        ${finding.why}`);
+      console.log(`  fix:        ${finding.fix}`);
+      if (finding.fixSnippet) {
+        const lines = finding.fixSnippet.split("\n");
+        console.log(`  snippet:    ${lines[0] ?? ""}`);
+        for (const line of lines.slice(1)) {
+          console.log(`              ${line}`);
+        }
+      }
+      console.log(
+        `  impact:     ${finding.impact}  |  effort: ${finding.effort}  |  confidence: ${finding.confidence}`,
+      );
     }
   }
   console.log("");
@@ -120,6 +131,11 @@ function printReport(result: DockerResultJson): void {
   if (result.warning) {
     console.log(color ? pc.yellow(`Warning: ${result.warning}`) : `Warning: ${result.warning}`);
   }
+  console.log(color ? pc.bold("Next steps") : "Next steps");
+  console.log("  1. Fix Dockerfile findings, then re-run `whyslow docker`.");
+  console.log("  2. Run `whyslow scan` for missing .dockerignore / cache issues.");
+  console.log("  3. After a leaner image, time deploys with `whyslow deploy -- <cmd>`.");
+  console.log("");
 }
 
 export async function runDocker(options: DockerCommandOptions = {}): Promise<DockerResultJson> {

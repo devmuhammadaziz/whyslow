@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { createFinding, type Finding } from "../core/finding.js";
 import { pathExists } from "../core/fs-walk.js";
+import type { ProjectContext } from "../core/project-context.js";
 import { formatSize } from "../ui/format.js";
 
 interface InstalledPackage {
@@ -117,7 +118,7 @@ async function collectPackages(dir: string, found: InstalledPackage[], depth = 0
   }
 }
 
-export async function scanNodeModules(cwd: string): Promise<Finding[]> {
+export async function scanNodeModules(cwd: string, ctx?: ProjectContext): Promise<Finding[]> {
   const nm = path.join(cwd, "node_modules");
   if (!(await pathExists(nm))) {
     return [];
@@ -134,8 +135,12 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
         severity: sizeMb >= 800 ? "critical" : "warn",
         title: "node_modules is very large",
         evidence: `node_modules is ${formatSize(size)} on disk (symlink-resolved)`,
-        fix: "Prune unused deps, switch to pnpm for dedupe, and avoid committing generated folders.",
-        savingsMs: sizeMb >= 800 ? 20_000 : 8_000,
+        why: "Huge dependency trees slow installs, Docker context, and cold starts.",
+        fix: "Prune unused deps and prefer pnpm for dedupe.",
+        fixSnippet: "npx depcheck",
+        effort: "1 hour",
+        impact: "high",
+        confidence: "verified",
       }),
     );
   } else if (sizeMb >= 150) {
@@ -145,8 +150,12 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
         severity: "info",
         title: "node_modules is fairly large",
         evidence: `node_modules is ${formatSize(size)} on disk (symlink-resolved)`,
-        fix: "Audit dependencies with a size tool and remove unused packages.",
-        savingsMs: 3_000,
+        why: "Larger trees still cost install and CI cache restore time.",
+        fix: "Audit and remove unused packages.",
+        fixSnippet: "npx depcheck",
+        effort: "10 minutes",
+        impact: "low",
+        confidence: "verified",
       }),
     );
   }
@@ -160,23 +169,58 @@ export async function scanNodeModules(cwd: string): Promise<Finding[]> {
     byName.set(pkg.name, versions);
   }
 
+  const important = new Set(["react", "react-dom", "styled-components", "next", "vue"]);
   const dupes = [...byName.entries()]
     .filter(([, versions]) => versions.size > 1)
     .sort((a, b) => b[1].size - a[1].size)
     .slice(0, 8);
 
-  if (dupes.length > 0) {
-    const evidence = dupes
+  const prodDupes = dupes.filter(([name]) => important.has(name) || ctx?.productionDeps.has(name));
+
+  if (
+    prodDupes.length > 0 ||
+    (dupes.length >= 5 && (ctx?.kind === "web-app" || ctx?.kind === "monorepo"))
+  ) {
+    const show = (prodDupes.length > 0 ? prodDupes : dupes).slice(0, 8);
+    const evidence = show
       .map(([name, versions]) => `${name} (${[...versions].join(", ")})`)
       .join("; ");
     findings.push(
       createFinding({
         id: "duplicate-packages",
-        severity: dupes.length >= 5 ? "warn" : "info",
+        severity: prodDupes.length > 0 ? "warn" : "info",
         title: "Duplicate package versions installed",
         evidence: `Multiple versions found for: ${evidence}`,
-        fix: "Dedupe with your package manager (pnpm is strongest) and pin shared versions via overrides/resolutions.",
-        savingsMs: Math.min(15_000, dupes.length * 1_500),
+        why: "Duplicate versions inflate install size and can ship multiple copies of the same library.",
+        fix: "Dedupe with your package manager and pin shared versions via overrides/resolutions.",
+        fixSnippet: "pnpm dedupe   # or npm dedupe",
+        effort: "10 minutes",
+        impact: prodDupes.length > 0 ? "high" : "medium",
+        confidence: "verified",
+      }),
+    );
+  } else if (dupes.length > 0) {
+    findings.push(
+      createFinding({
+        id: "duplicate-packages",
+        severity: "info",
+        title: "Duplicate package versions installed",
+        evidence: `Mostly toolchain dupes: ${dupes
+          .slice(0, 5)
+          .map(([name, versions]) => `${name} (${[...versions].join(", ")})`)
+          .join("; ")}`,
+        why: "Toolchain duplicates rarely ship to users but still bloat local installs.",
+        fix: "Optional: pin shared eslint/esbuild versions via overrides.",
+        fixSnippet: '{\n  "overrides": { "esbuild": "$esbuild" }\n}',
+        effort: "10 minutes",
+        impact: "low",
+        confidence: "verified",
+        relevant: ctx?.kind !== "cli-library",
+        ...(ctx?.kind === "cli-library"
+          ? {
+              notRelevantReason: "CLI/library project — toolchain-only duplicates are usually fine",
+            }
+          : {}),
       }),
     );
   }

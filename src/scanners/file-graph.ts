@@ -79,8 +79,13 @@ export async function scanFileImportGraph(
       id: "file-graph-weight",
       severity: totalBytes > 500_000 ? "warn" : "info",
       title: `Import graph weight for ${entryPath}`,
-      evidence: `esbuild traced ${String(inputs.length)} modules, ${formatSize(totalBytes)} total input; bundle analysis took ${formatDuration(bundleMs)}`,
-      fix: "Split heavy imports, lazy-load rare routes, and avoid pulling large utilities into this entry.",
+      evidence: `esbuild traced ${String(inputs.length)} modules, ${formatSize(totalBytes)} total input; analysis took ${formatDuration(bundleMs)}`,
+      why: "A heavy import graph means more modules to parse, transform, and ship for this entry.",
+      fix: "Split heavy imports and lazy-load rare routes.",
+      fixSnippet: "const Heavy = lazy(() => import('./Heavy'))",
+      effort: "1 hour",
+      impact: totalBytes > 500_000 ? "high" : "medium",
+      confidence: "measured",
       savingsMs: Math.min(25_000, Math.round(totalBytes / 50)),
     }),
   ];
@@ -95,7 +100,12 @@ export async function scanFileImportGraph(
           .slice(0, 5)
           .map((h) => `${h.path} (${formatSize(h.bytes)})`)
           .join(", "),
+        why: "One oversized module dominates this entry's parse and transform cost.",
         fix: `Start with ${heaviest[0].path}: replace or lazy-load that dependency.`,
+        fixSnippet: `const mod = await import('${heaviest[0].path}')`,
+        effort: "10 minutes",
+        impact: "medium",
+        confidence: "measured",
         savingsMs: Math.min(15_000, Math.round(heaviest[0].bytes / 40)),
       }),
     );

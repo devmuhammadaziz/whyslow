@@ -21,12 +21,17 @@ Examples:
   $ whyslow scan src/App.tsx        # file graph for one entry
   $ whyslow scan --only src         # scope to a folder
   $ whyslow scan --run              # static scan + timed build
+  $ whyslow scan --include-tests    # also scan tests/fixtures/docs
+  $ whyslow scan --verbose          # expand not-relevant findings
+  $ whyslow scan --fix-plan         # numbered checklist by impact/effort
+  $ whyslow scan --export prompt    # pasteable AI coding prompt
   $ whyslow scan --json
 `;
 
 export const BUILD_HELP = `
 Examples:
   $ whyslow build                   # run package.json build script
+  $ whyslow build --runs 3          # median of 3 timed builds
   $ whyslow build -- -- --mode prod # pass args after -- to the build
   $ whyslow build --only packages/web
   $ whyslow build --json

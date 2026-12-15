@@ -1,5 +1,6 @@
 /**
  * Extract a listening port from common dev-server log lines.
+ * Bun/Deno/Vite/Next/webpack-dev-server styles are covered.
  */
 export function detectPortFromOutput(chunk: string): number | null {
   const patterns = [
@@ -7,6 +8,9 @@ export function detectPortFromOutput(chunk: string): number | null {
     /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/i,
     /(?:local|network|local server|dev server|listening(?:\s+on)?|ready(?:\s+-)?(?:\s+started server on)?)[^\n]*?:(\d{2,5})/i,
     /(?:port)\s*[:=]?\s*(\d{2,5})/i,
+    /Started server on .*:(\d{2,5})/i,
+    /Bun\.serve.*port[:\s]+(\d{2,5})/i,
+    /Deno\.serve.*:(\d{2,5})/i,
   ];
 
   for (const re of patterns) {

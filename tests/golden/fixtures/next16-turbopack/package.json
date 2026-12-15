@@ -1,0 +1,14 @@
+{
+  "name": "golden-next16",
+  "private": true,
+  "scripts": {
+    "build": "node ./fake-build.mjs"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "iconsax-react": "^0.0.8",
+    "@radix-ui/react-dialog": "^1.0.0"
+  }
+}

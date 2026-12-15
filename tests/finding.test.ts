@@ -1,52 +1,84 @@
 import { describe, expect, it } from "vitest";
 
-import { createFinding, scoreFindings, sortFindings, topFixes } from "../src/core/finding.js";
+import {
+  createFinding,
+  groupFinding,
+  normalizeImpact,
+  scoreFindings,
+  sortFindings,
+  topFixes,
+} from "../src/core/finding.js";
+
+function f(
+  partial: Partial<Parameters<typeof createFinding>[0]> & {
+    id: string;
+    impact: "high" | "medium" | "low";
+    effort: "1 minute" | "10 minutes" | "1 hour";
+    confidence?: "measured" | "verified" | "heuristic";
+  },
+) {
+  return createFinding({
+    severity: "warn",
+    title: partial.id,
+    evidence: "e",
+    why: "why",
+    fix: `fix-${partial.id}`,
+    confidence: partial.confidence ?? "verified",
+    ...partial,
+  });
+}
 
 describe("findings helpers", () => {
-  it("sorts by impact then savings weight then severity", () => {
+  it("sorts by impact then effort", () => {
     const findings = [
-      createFinding({
-        id: "a",
-        severity: "info",
-        title: "a",
-        evidence: "e",
-        fix: "fa",
-        savingsMs: 1000,
-      }),
-      createFinding({
-        id: "b",
-        severity: "critical",
-        title: "b",
-        evidence: "e",
-        fix: "fb",
-        savingsMs: 5000,
-      }),
-      createFinding({
-        id: "c",
-        severity: "warn",
-        title: "c",
-        evidence: "e",
-        fix: "fc",
-        savingsMs: 5000,
-      }),
+      f({ id: "a", impact: "low", effort: "1 hour" }),
+      f({ id: "b", impact: "high", effort: "1 minute" }),
+      f({ id: "c", impact: "medium", effort: "10 minutes" }),
     ];
-
-    expect(sortFindings(findings).map((f) => f.id)).toEqual(["b", "c", "a"]);
-    expect(topFixes(findings, 2)).toEqual(["fb", "fc"]);
+    expect(sortFindings(findings).map((x) => x.id)).toEqual(["b", "c", "a"]);
+    expect(topFixes(findings, 2)).toEqual(["fix-b", "fix-c"]);
   });
 
-  it("scores between 0 and 100", () => {
-    const many = Array.from({ length: 20 }, (_, i) =>
+  it("caps heuristic high impact at medium", () => {
+    expect(normalizeImpact("high", "heuristic")).toBe("medium");
+    expect(normalizeImpact("high", "measured")).toBe("high");
+    const finding = f({
+      id: "h",
+      impact: "high",
+      effort: "1 minute",
+      confidence: "heuristic",
+    });
+    expect(finding.impact).toBe("medium");
+    expect(groupFinding(finding)).toBe("worth-doing");
+  });
+
+  it("does not score nice-to-have or not-relevant", () => {
+    const findings = [
+      f({ id: "q", impact: "high", effort: "1 minute", severity: "critical" }),
+      f({ id: "n", impact: "low", effort: "1 hour", severity: "info" }),
       createFinding({
-        id: `f${String(i)}`,
-        severity: "critical",
-        title: "t",
+        id: "nr",
+        severity: "info",
+        title: "nr",
         evidence: "e",
-        fix: "f",
-        savingsMs: 20_000,
+        why: "why",
+        fix: "fix",
+        effort: "1 hour",
+        impact: "low",
+        confidence: "heuristic",
+        relevant: false,
+        notRelevantReason: "not a web app",
       }),
-    );
+    ];
     expect(scoreFindings([])).toBe(100);
-    expect(scoreFindings(many)).toBe(0);
+    const scored = scoreFindings(findings);
+    expect(scored).toBeLessThan(100);
+    // nice-to-have + not-relevant do not further reduce vs quick-win alone
+    const quickWin = findings[0];
+    expect(quickWin).toBeDefined();
+    if (!quickWin) {
+      throw new Error("expected quick-win finding");
+    }
+    expect(scored).toBe(scoreFindings([quickWin]));
   });
 });

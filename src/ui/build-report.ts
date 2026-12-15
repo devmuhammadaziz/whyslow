@@ -1,8 +1,10 @@
 import pc from "picocolors";
 
 import type { BuildResultJson } from "../commands/build.js"; // type-only; avoid runtime cycle
+import { ADVICE_FOOTER } from "./bundle-report.js";
 import { renderBarChart } from "./chart.js";
 import { formatDuration, formatSize } from "./format.js";
+import { printNextSteps } from "./next-steps.js";
 import { renderReportFooter } from "./report.js";
 
 export function printBuildReport(result: BuildResultJson, color: boolean): void {
@@ -55,19 +57,37 @@ export function printBuildReport(result: BuildResultJson, color: boolean): void 
     console.log("");
   }
 
-  if (result.alreadyFast) {
+  if (result.logWarnings.length > 0) {
+    console.log(color ? pc.bold("Worth fixing") : "Worth fixing");
+    for (const w of result.logWarnings) {
+      console.log(`  [${w.id}] ${w.title}`);
+      console.log(`    why: measured from your build log`);
+      console.log(`    fix: ${w.fix}`);
+    }
+    console.log("");
+  }
+
+  if (result.alreadyFast && result.logWarnings.length === 0) {
     const msg = `Build is already fast (${formatDuration(result.totalMs)}). Nothing to fix.`;
     console.log(color ? pc.green(msg) : msg);
     console.log("");
-  } else {
+  } else if (!result.alreadyFast) {
+    const nonLogSuggestions = result.suggestions.filter(
+      (s) => !s.startsWith("[measured from your build log]"),
+    );
     const footer = renderReportFooter(
       result.steps.map((s) => ({ label: s.label, durationMs: s.durationMs })),
-      { useColor: color, suggestions: result.suggestions, bottleneck: result.bottleneck },
+      { useColor: color, suggestions: nonLogSuggestions, bottleneck: result.bottleneck },
     );
     if (footer) {
       console.log(footer);
       console.log("");
     }
+  }
+
+  if (result.suggestions.length > 0 || result.logWarnings.length > 0) {
+    console.log(color ? pc.dim(ADVICE_FOOTER) : ADVICE_FOOTER);
+    console.log("");
   }
 
   for (const note of result.notes) {
@@ -80,4 +100,12 @@ export function printBuildReport(result: BuildResultJson, color: boolean): void 
     const msg = `Build failed with exit code ${String(result.exitCode)}. Fix the build error and re-run.`;
     console.log(color ? pc.red(msg) : msg);
   }
+
+  printNextSteps([
+    result.exitCode !== 0
+      ? "Fix the build error, then re-run `whyslow build`."
+      : "Run `whyslow bundle` after a production build to inspect output size.",
+    "Run `whyslow compare` after another build to see deltas.",
+    "Run `whyslow scan` for static slowdown causes without waiting on a build.",
+  ]);
 }

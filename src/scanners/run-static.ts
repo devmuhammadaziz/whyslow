@@ -4,11 +4,16 @@ import path from "node:path";
 import { WhySlowError } from "../core/errors.js";
 import type { Finding } from "../core/finding.js";
 import { pathExists } from "../core/fs-walk.js";
+import { detectProjectContext, type ProjectContext } from "../core/project-context.js";
 import { safeCall, withTimeout } from "../core/safe.js";
 
 import { scanLargeAssets } from "./assets.js";
 import { scanBarrelFiles } from "./barrels.js";
+import { scanBuildTooling } from "./build-tooling.js";
 import { scanCacheAndDocker } from "./cache-docker.js";
+import { scanCodePatterns } from "./code-patterns.js";
+import { scanDepsDuplicates } from "./deps-duplicates.js";
+import { scanExtraChecks } from "./extra-checks.js";
 import { scanFileImportGraph, type FileGraphResult } from "./file-graph.js";
 import { scanHeavyDeps } from "./heavy-deps.js";
 import { scanLockfiles } from "./lockfiles.js";
@@ -25,6 +30,7 @@ export interface StaticScanResult {
   projectRoot: string;
   fileGraph?: FileGraphResult;
   warnings: string[];
+  context: ProjectContext;
 }
 
 async function runOne(
@@ -47,26 +53,46 @@ async function runOne(
 async function runProjectChecks(
   projectRoot: string,
   scope: string | undefined,
+  ctx: ProjectContext,
   warnings: string[],
+  measuredTypecheckMs?: number,
 ): Promise<Finding[]> {
   const tasks = [
-    runOne("node_modules", () => scanNodeModules(projectRoot), warnings),
-    runOne("heavy-deps", () => scanHeavyDeps(projectRoot), warnings),
-    runOne("tsconfig", () => scanTsconfig(projectRoot), warnings),
+    runOne("node_modules", () => scanNodeModules(projectRoot, ctx), warnings),
+    runOne("heavy-deps", () => scanHeavyDeps(projectRoot, ctx), warnings),
+    runOne("tsconfig", () => scanTsconfig(projectRoot, ctx, measuredTypecheckMs), warnings),
     runOne("sourcemaps", () => scanSourceMaps(projectRoot), warnings),
-    runOne("cache-docker", () => scanCacheAndDocker(projectRoot), warnings),
-    runOne("assets", () => scanLargeAssets(projectRoot, scope), warnings),
-    runOne("barrels", () => scanBarrelFiles(projectRoot, scope), warnings),
+    runOne("cache-docker", () => scanCacheAndDocker(projectRoot, ctx), warnings),
+    runOne("assets", () => scanLargeAssets(projectRoot, scope, ctx), warnings),
+    runOne("barrels", () => scanBarrelFiles(projectRoot, scope, ctx), warnings),
     runOne("lockfiles", () => scanLockfiles(projectRoot), warnings),
+    runOne("extra", () => scanExtraChecks(projectRoot, ctx), warnings),
+    runOne("build-tooling", () => scanBuildTooling(projectRoot, ctx), warnings),
+    runOne("deps-duplicates", () => scanDepsDuplicates(projectRoot, ctx), warnings),
+    runOne("code-patterns", () => scanCodePatterns(projectRoot, ctx), warnings),
   ];
   return (await Promise.all(tasks)).flat();
 }
 
-export async function runStaticScan(cwd: string, targetPath?: string): Promise<StaticScanResult> {
+export async function runStaticScan(
+  cwd: string,
+  targetPath?: string,
+  options: { includeTests?: boolean; measuredTypecheckMs?: number } = {},
+): Promise<StaticScanResult> {
   const warnings: string[] = [];
+  const ctx = await detectProjectContext(cwd, {
+    includeTests: options.includeTests === true,
+  });
+
   if (!targetPath) {
-    const findings = await runProjectChecks(cwd, undefined, warnings);
-    return { findings, mode: "project", target: cwd, projectRoot: cwd, warnings };
+    const findings = await runProjectChecks(
+      cwd,
+      undefined,
+      ctx,
+      warnings,
+      options.measuredTypecheckMs,
+    );
+    return { findings, mode: "project", target: cwd, projectRoot: cwd, warnings, context: ctx };
   }
 
   const absolute = path.resolve(cwd, targetPath);
@@ -97,9 +123,13 @@ export async function runStaticScan(cwd: string, targetPath?: string): Promise<S
       findings.push(...fileGraph.findings);
     }
     findings.push(
-      ...(await runOne("heavy-deps", () => scanHeavyDeps(cwd), warnings)),
+      ...(await runOne("heavy-deps", () => scanHeavyDeps(cwd, ctx), warnings)),
       ...(await runOne("lockfiles", () => scanLockfiles(cwd), warnings)),
-      ...(await runOne("tsconfig", () => scanTsconfig(cwd), warnings)),
+      ...(await runOne(
+        "tsconfig",
+        () => scanTsconfig(cwd, ctx, options.measuredTypecheckMs),
+        warnings,
+      )),
     );
     return {
       findings,
@@ -108,29 +138,47 @@ export async function runStaticScan(cwd: string, targetPath?: string): Promise<S
       projectRoot: cwd,
       ...(fileGraph ? { fileGraph } : {}),
       warnings,
+      context: ctx,
     };
   }
 
   if (st.isDirectory()) {
     const nestedPkg = path.join(absolute, "package.json");
     if (await pathExists(nestedPkg)) {
-      const findings = await runProjectChecks(absolute, undefined, warnings);
+      const nestedCtx = await detectProjectContext(absolute, {
+        includeTests: options.includeTests === true,
+      });
+      const findings = await runProjectChecks(
+        absolute,
+        undefined,
+        nestedCtx,
+        warnings,
+        options.measuredTypecheckMs,
+      );
       return {
         findings,
         mode: "folder",
         target: targetPath,
         projectRoot: absolute,
         warnings,
+        context: nestedCtx,
       };
     }
 
-    const findings = await runProjectChecks(cwd, targetPath, warnings);
+    const findings = await runProjectChecks(
+      cwd,
+      targetPath,
+      ctx,
+      warnings,
+      options.measuredTypecheckMs,
+    );
     return {
       findings,
       mode: "folder",
       target: targetPath,
       projectRoot: cwd,
       warnings,
+      context: ctx,
     };
   }
 

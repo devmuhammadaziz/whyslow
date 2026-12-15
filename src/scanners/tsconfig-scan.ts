@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { createFinding, type Finding } from "../core/finding.js";
 import { pathExists } from "../core/fs-walk.js";
+import type { ProjectContext } from "../core/project-context.js";
 
 const tsconfigSchema = z
   .object({
@@ -17,8 +18,6 @@ const tsconfigSchema = z
       .passthrough()
       .optional(),
     include: z.array(z.string()).optional(),
-    exclude: z.array(z.string()).optional(),
-    files: z.array(z.string()).optional(),
   })
   .passthrough();
 
@@ -29,7 +28,11 @@ function stripJsonComments(raw: string): string {
     .replace(/,\s*([\]}])/g, "$1");
 }
 
-export async function scanTsconfig(cwd: string): Promise<Finding[]> {
+export async function scanTsconfig(
+  cwd: string,
+  ctx?: ProjectContext,
+  measuredTypecheckMs?: number,
+): Promise<Finding[]> {
   const filePath = path.join(cwd, "tsconfig.json");
   if (!(await pathExists(filePath))) {
     return [];
@@ -38,8 +41,7 @@ export async function scanTsconfig(cwd: string): Promise<Finding[]> {
   let parsed;
   try {
     const raw = await readFile(filePath, "utf8");
-    const json: unknown = JSON.parse(stripJsonComments(raw));
-    parsed = tsconfigSchema.safeParse(json);
+    parsed = tsconfigSchema.safeParse(JSON.parse(stripJsonComments(raw)) as unknown);
   } catch {
     return [];
   }
@@ -51,14 +53,29 @@ export async function scanTsconfig(cwd: string): Promise<Finding[]> {
   const opts = parsed.data.compilerOptions ?? {};
 
   if (opts.incremental !== true && opts.composite !== true) {
+    let impact: "high" | "medium" | "low" = "medium";
+    let confidence: "measured" | "verified" | "heuristic" = "verified";
+    if (typeof measuredTypecheckMs === "number") {
+      confidence = "measured";
+      impact = measuredTypecheckMs > 3000 ? "high" : "medium";
+    } else if (ctx?.kind === "cli-library" || ctx?.kind === "small-site") {
+      impact = "low";
+    }
     findings.push(
       createFinding({
         id: "tsconfig-incremental-off",
-        severity: "warn",
+        severity: impact === "high" ? "warn" : "info",
         title: "TypeScript incremental builds are off",
-        evidence: "tsconfig.json does not enable compilerOptions.incremental",
-        fix: 'Set "incremental": true (or use project references) to cache typecheck work.',
-        savingsMs: 10_000,
+        evidence:
+          typeof measuredTypecheckMs === "number"
+            ? `tsconfig.json has incremental unset; tsc --noEmit measured ${String(Math.round(measuredTypecheckMs))}ms`
+            : "tsconfig.json does not enable compilerOptions.incremental",
+        why: "Without incremental, TypeScript rechecks more work on every run instead of reusing .tsbuildinfo.",
+        fix: 'Set "incremental": true in tsconfig.json compilerOptions.',
+        fixSnippet: '{\n  "compilerOptions": {\n    "incremental": true\n  }\n}',
+        effort: "1 minute",
+        impact,
+        confidence,
       }),
     );
   }
@@ -73,8 +90,12 @@ export async function scanTsconfig(cwd: string): Promise<Finding[]> {
           opts.skipLibCheck === false
             ? "compilerOptions.skipLibCheck is explicitly false"
             : "compilerOptions.skipLibCheck is unset (defaults to false)",
+        why: "Typechecking every .d.ts file adds CPU time without catching most app bugs.",
         fix: 'Set "skipLibCheck": true unless you must typecheck all declaration files.',
-        savingsMs: 5_000,
+        fixSnippet: '"skipLibCheck": true',
+        effort: "1 minute",
+        impact: "low",
+        confidence: "verified",
       }),
     );
   }
@@ -94,8 +115,12 @@ export async function scanTsconfig(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: "tsconfig include is very broad",
         evidence: `include = ${JSON.stringify(include)}`,
-        fix: "Narrow include to src/ (and tests if needed) and exclude build output folders.",
-        savingsMs: 8_000,
+        why: "Over-broad include globs force TypeScript to discover and parse files you never ship.",
+        fix: 'Narrow include to "src" (and tests only when needed).',
+        fixSnippet: '{\n  "include": ["src"]\n}',
+        effort: "10 minutes",
+        impact: "medium",
+        confidence: "verified",
       }),
     );
   }

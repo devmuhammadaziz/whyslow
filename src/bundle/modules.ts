@@ -5,11 +5,16 @@ import { z } from "zod";
 
 import { pathExists } from "../core/fs-walk.js";
 
+import { packageFromModulePath } from "./package-name.js";
+
+export { packageFromModulePath } from "./package-name.js";
+
 export interface ModuleWeight {
   module: string;
   packageName: string | null;
   bytes: number;
   chunk: string;
+  role?: "client" | "server" | "css" | "other";
 }
 
 const sourceMapSchema = z
@@ -39,30 +44,6 @@ const metafileSchema = z
       .optional(),
   })
   .passthrough();
-
-export function packageFromModulePath(modulePath: string): string | null {
-  const normalized = modulePath.replace(/\\/g, "/");
-  let rest: string | null = null;
-  const idx = normalized.lastIndexOf("/node_modules/");
-  if (idx !== -1) {
-    rest = normalized.slice(idx + "/node_modules/".length);
-  } else if (normalized.startsWith("node_modules/")) {
-    rest = normalized.slice("node_modules/".length);
-  }
-  if (!rest) {
-    return null;
-  }
-  const parts = rest.split("/").filter(Boolean);
-  const first = parts[0];
-  if (!first) {
-    return null;
-  }
-  if (first.startsWith("@")) {
-    const second = parts[1];
-    return second ? `${first}/${second}` : first;
-  }
-  return first;
-}
 
 async function modulesFromSourceMap(mapPath: string, chunkRel: string): Promise<ModuleWeight[]> {
   try {
@@ -97,6 +78,18 @@ async function modulesFromSourceMap(mapPath: string, chunkRel: string): Promise<
   }
 }
 
+function isClientMetaChunk(chunk: string): boolean {
+  const c = chunk.replaceAll("\\", "/");
+  if (c.includes(".next/server/") || c.includes("/server/")) {
+    return false;
+  }
+  if (c.includes(".next/static/") || c.includes("/assets/") || c.includes("/static/")) {
+    return true;
+  }
+  // Generic SPA outputs default to client
+  return !/\.server\.[cm]?js$/.test(c);
+}
+
 export async function modulesFromMetafile(metafilePath: string): Promise<ModuleWeight[]> {
   try {
     const raw = await readFile(metafilePath, "utf8");
@@ -107,6 +100,9 @@ export async function modulesFromMetafile(metafilePath: string): Promise<ModuleW
     const rows: ModuleWeight[] = [];
     const outputs = parsed.data.outputs ?? {};
     for (const [chunk, info] of Object.entries(outputs)) {
+      if (!isClientMetaChunk(chunk)) {
+        continue;
+      }
       const inputs = info.inputs ?? {};
       for (const [mod, detail] of Object.entries(inputs)) {
         const bytes = detail.bytesInOutput ?? 0;
@@ -115,6 +111,7 @@ export async function modulesFromMetafile(metafilePath: string): Promise<ModuleW
           packageName: packageFromModulePath(mod),
           bytes,
           chunk,
+          role: "client",
         });
       }
     }

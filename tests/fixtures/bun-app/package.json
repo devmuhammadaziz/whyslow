@@ -1,7 +1,12 @@
 {
-  "name": "bun-app",
+  "name": "bun-api",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "echo bun-skip-build"
+    "start": "bun run src/server.ts",
+    "build": "echo bun-api-build"
+  },
+  "dependencies": {
+    "hono": "^4.0.0"
   }
 }

@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { createFinding, type Finding } from "../core/finding.js";
 import { pathExists, walkFiles } from "../core/fs-walk.js";
+import type { ProjectContext } from "../core/project-context.js";
+import { shouldIgnoreRelative } from "../core/scan-ignore.js";
 
 function countReexports(source: string): number {
   const patterns = [
@@ -17,7 +19,11 @@ function countReexports(source: string): number {
   return count;
 }
 
-export async function scanBarrelFiles(cwd: string, scope?: string): Promise<Finding[]> {
+export async function scanBarrelFiles(
+  cwd: string,
+  scope?: string,
+  ctx?: ProjectContext,
+): Promise<Finding[]> {
   const root = scope ? path.resolve(cwd, scope) : cwd;
   if (!(await pathExists(root))) {
     return [];
@@ -26,17 +32,18 @@ export async function scanBarrelFiles(cwd: string, scope?: string): Promise<Find
   const files = await walkFiles(root, {
     extensions: new Set([".ts", ".tsx", ".js", ".jsx", ".mjs"]),
     maxDepth: 12,
+    projectRoot: cwd,
+    ...(ctx?.ignore ? { ignore: ctx.ignore } : {}),
   });
 
   const barrels: Array<{ file: string; count: number }> = [];
   for (const file of files) {
+    const rel = path.relative(cwd, file);
+    if (shouldIgnoreRelative(rel, ctx?.ignore ?? {})) {
+      continue;
+    }
     const base = path.basename(file);
-    if (
-      base !== "index.ts" &&
-      base !== "index.tsx" &&
-      base !== "index.js" &&
-      base !== "index.jsx"
-    ) {
+    if (!/^index\.(ts|tsx|js|jsx|mjs)$/.test(base)) {
       continue;
     }
     let source: string;
@@ -47,7 +54,7 @@ export async function scanBarrelFiles(cwd: string, scope?: string): Promise<Find
     }
     const count = countReexports(source);
     if (count >= 5) {
-      barrels.push({ file: path.relative(cwd, file) || file, count });
+      barrels.push({ file: rel || file, count });
     }
   }
 
@@ -63,8 +70,12 @@ export async function scanBarrelFiles(cwd: string, scope?: string): Promise<Find
       severity: barrels.some((b) => b.count >= 15) ? "warn" : "info",
       title: "Barrel files may hurt tree-shaking",
       evidence: top.map((b) => `${b.file} (${String(b.count)} re-exports)`).join(", "),
-      fix: "Import modules directly instead of through fat index.ts barrels; prefer explicit entry points.",
-      savingsMs: Math.min(12_000, barrels.reduce((s, b) => s + b.count, 0) * 200),
+      why: "Fat index re-exports force bundlers to consider more modules than a direct import needs.",
+      fix: "Import modules directly instead of through fat index.ts barrels.",
+      fixSnippet: "import { Button } from './ui/Button' // not from './ui'",
+      effort: "10 minutes",
+      impact: "low",
+      confidence: "heuristic",
     }),
   ];
 }

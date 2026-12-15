@@ -77,7 +77,11 @@ describe("runScan command", () => {
       expect(result.score).toBeGreaterThanOrEqual(0);
       expect(result.score).toBeLessThan(100);
       expect(result.findings.length).toBeGreaterThan(3);
-      expect(result.topFixes).toHaveLength(3);
+      expect(result.topFixes.length).toBeGreaterThan(0);
+      expect(result.topFixes.length).toBeLessThanOrEqual(10);
+      expect(result.scoreExplanation).toMatch(/Score starts at 100/);
+      expect(result.nextSteps.length).toBeGreaterThan(0);
+      expect(result.findings.every((f) => f.why.length > 0 && f.effort.length > 0)).toBe(true);
       expect(result.findings[0]?.savingsMs ?? 0).toBeGreaterThanOrEqual(
         result.findings.at(-1)?.savingsMs ?? 0,
       );

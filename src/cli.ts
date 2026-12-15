@@ -19,6 +19,7 @@ import { runCompare } from "./commands/compare.js";
 import { runDeploy } from "./commands/deploy.js";
 import { runDev } from "./commands/dev.js";
 import { runDocker } from "./commands/docker.js";
+import { registerTrustCommands } from "./cli/trust-commands.js";
 import { runDoctor } from "./commands/doctor.js";
 import type { CommandOptions } from "./commands/options.js";
 import { runScan } from "./commands/scan.js";
@@ -34,6 +35,10 @@ const globalOptionsSchema = z.object({
   runs: z.coerce.number().optional(),
   saveLogs: z.boolean().optional(),
   yes: z.boolean().optional(),
+  includeTests: z.boolean().optional(),
+  verbose: z.boolean().optional(),
+  fixPlan: z.boolean().optional(),
+  export: z.string().optional(),
 });
 
 function passthroughArgs(): string[] {
@@ -54,6 +59,10 @@ function toOptions(raw: unknown, extra: Partial<CommandOptions> = {}): CommandOp
     ...(parsed.runs !== undefined ? { runs: parsed.runs } : {}),
     ...(parsed.saveLogs ? { saveLogs: true } : {}),
     ...(parsed.yes ? { yes: true } : {}),
+    ...(parsed.includeTests ? { includeTests: true } : {}),
+    ...(parsed.verbose ? { verbose: true } : {}),
+    ...(parsed.fixPlan ? { fixPlan: true } : {}),
+    ...(parsed.export === "prompt" ? { exportPrompt: true } : {}),
     ...(passthrough.length > 0 ? { passthrough } : {}),
     ...extra,
   };
@@ -94,6 +103,10 @@ program
   .option("--runs <n>", "Repeat build n times and report median (default 1)", (v) => Number(v))
   .option("--save-logs", "Persist redacted raw logs in .whyslow/runs (off by default)")
   .option("--yes", "Confirm production deploy without a prompt")
+  .option("--include-tests", "Also scan tests/, fixtures/, examples/, docs/")
+  .option("--verbose", "Expand not-relevant findings")
+  .option("--fix-plan", "Print a numbered checklist ordered by impact/effort")
+  .option("--export <format>", "Export findings (prompt)")
   .addHelpText("after", ROOT_HELP)
   .action(async () => {
     await withErrors(async () => runScan(toOptions(program.opts())));
@@ -104,12 +117,30 @@ program
   .description("Scan a project (or one path) for static slowdown causes")
   .argument("[path]", "Optional file or folder to scan")
   .option("--run", "Also execute a timed build and merge results")
+  .option("--include-tests", "Also scan tests/, fixtures/, examples/, docs/")
+  .option("--verbose", "Expand not-relevant findings")
+  .option("--fix-plan", "Print a numbered checklist ordered by impact/effort")
+  .option("--export <format>", "Export findings (prompt)")
   .addHelpText("after", SCAN_HELP)
-  .action(async (scanPath: string | undefined, _opts: unknown, cmd: Command) => {
+  .action(async (scanPath: string | undefined, opts: unknown, cmd: Command) => {
+    const local = z
+      .object({
+        run: z.boolean().optional(),
+        includeTests: z.boolean().optional(),
+        verbose: z.boolean().optional(),
+        fixPlan: z.boolean().optional(),
+        export: z.string().optional(),
+      })
+      .parse(opts);
     await withErrors(async () =>
       runScan(
         toOptions(cmd.optsWithGlobals(), {
           ...(scanPath ? { path: scanPath } : {}),
+          ...(local.run ? { run: true } : {}),
+          ...(local.includeTests ? { includeTests: true } : {}),
+          ...(local.verbose ? { verbose: true } : {}),
+          ...(local.fixPlan ? { fixPlan: true } : {}),
+          ...(local.export === "prompt" ? { exportPrompt: true } : {}),
         }),
       ),
     );
@@ -210,6 +241,8 @@ program
   .action(async (_args: unknown, cmd: Command) => {
     await withErrors(async () => runDoctor(toOptions(cmd.optsWithGlobals())));
   });
+
+registerTrustCommands(program);
 
 await maybeShowWelcome();
 await program.parseAsync(process.argv);

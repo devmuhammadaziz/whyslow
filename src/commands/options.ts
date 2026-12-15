@@ -13,4 +13,8 @@ export interface CommandOptions {
   runs?: number;
   saveLogs?: boolean;
   yes?: boolean;
+  includeTests?: boolean;
+  verbose?: boolean;
+  fixPlan?: boolean;
+  exportPrompt?: boolean;
 }

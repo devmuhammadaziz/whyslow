@@ -1,0 +1,12 @@
+{
+  "name": "bun-api-golden",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo 'skip: bun api has no production bundle step'",
+    "start": "bun run src/server.ts"
+  },
+  "dependencies": {
+    "hono": "^4.0.0"
+  }
+}

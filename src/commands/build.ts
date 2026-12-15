@@ -1,6 +1,9 @@
+import { extractBuildLogWarnings } from "../analyzers/build-warnings.js";
+import { collapseBuildLog } from "../analyzers/collapse-log.js";
 import { mergeStepsWithPhases, parseBuildOutput } from "../analyzers/phases.js";
 import { detectCacheHits, suggestUncachedMeasurement } from "../core/cache-detect.js";
 import { detectFrameworks } from "../core/detect.js";
+import { reconcileStepsToTotal } from "../core/honest-steps.js";
 import { saveRun } from "../core/history.js";
 import { analyzeImportSizes } from "../core/imports.js";
 import { detectRunKind, type RunKind } from "../core/run-kind.js";
@@ -8,6 +11,7 @@ import { cleanupProfileDir, runBuildSegments } from "../core/runner.js";
 import { withSchema } from "../core/schema.js";
 import { resolveBuildSegments } from "../core/scripts.js";
 import { median, medianSteps, range } from "../core/stats.js";
+import { filterIgnored, loadWhySlowRc } from "../core/whyslowrc.js";
 import { printBuildReport } from "../ui/build-report.js";
 import { buildSuggestions, isFastBuild, pickBottleneck } from "../ui/suggestions.js";
 
@@ -37,6 +41,7 @@ export interface BuildResultJson {
   alreadyFast: boolean;
   cached: boolean;
   runKind: RunKind;
+  logWarnings: Array<{ id: string; title: string; evidence: string; fix: string }>;
   runs?: number;
   medianMs?: number;
   rangeMs?: { min: number; max: number };
@@ -79,6 +84,7 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
       cwd,
       segments,
       ...(options.json || options.silent ? { jsonMode: true } : {}),
+      ...(options.verbose ? { verbose: true } : {}),
     });
     lastProfileDir = ran.profileDir;
     combinedOutput += ran.output;
@@ -109,7 +115,8 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
   }
 
   const totalMs = runCount > 1 ? median(totals) : (totals[0] ?? 0);
-  const steps = runCount > 1 ? medianSteps(stepRuns) : (stepRuns[0] ?? []);
+  const rawSteps = runCount > 1 ? medianSteps(stepRuns) : (stepRuns[0] ?? []);
+  const steps = reconcileStepsToTotal(rawSteps, totalMs);
   const cache = detectCacheHits(combinedOutput);
   const cacheTip = suggestUncachedMeasurement(cache.signals);
   if (cacheTip) {
@@ -119,15 +126,27 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
     notes.push("Run marked cached (cache signals detected in build output).");
   }
 
-  const alreadyFast = isFastBuild(totalMs);
+  const rc = await loadWhySlowRc(cwd);
+  const logWarnings = filterIgnored(extractBuildLogWarnings(combinedOutput), rc.ignore);
+  const storedLog = collapseBuildLog(combinedOutput, options.verbose === true);
+  const alreadyFast = exitCode === 0 && isFastBuild(totalMs);
   const pkgSelf = packagesAcc.map((p) => ({
     label: p.label,
     hitCount: 0,
     percent: p.percent,
     durationMs: p.durationMs,
   }));
-  const suggestions = alreadyFast ? [] : buildSuggestions({ steps, packages: pkgSelf, totalMs });
-  const bottleneck = alreadyFast ? null : pickBottleneck(steps, pkgSelf, totalMs);
+  const baseSuggestions =
+    alreadyFast || exitCode !== 0
+      ? exitCode !== 0
+        ? ["Build failed — fix the error above before optimizing timings."]
+        : []
+      : buildSuggestions({ steps, packages: pkgSelf, totalMs });
+  const warningSuggestions = logWarnings.map(
+    (w) => `[measured from your build log] ${w.title} — ${w.fix}`,
+  );
+  const suggestions = [...warningSuggestions, ...baseSuggestions].slice(0, 6);
+  const bottleneck = alreadyFast || exitCode !== 0 ? null : pickBottleneck(steps, pkgSelf, totalMs);
 
   let runId: string | undefined;
   try {
@@ -137,7 +156,7 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
       totalMs,
       steps,
       saveLogs: options.saveLogs === true,
-      ...(options.saveLogs ? { rawLog: combinedOutput } : {}),
+      ...(options.saveLogs ? { rawLog: storedLog } : {}),
       meta: {
         cached: cache.cached,
         cacheSignals: cache.signals,
@@ -161,7 +180,7 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
     exitCode,
     totalMs,
     steps,
-    phases,
+    phases: reconcileStepsToTotal(phases, totalMs),
     dependencies: packagesAcc,
     bottleneck,
     suggestions,
@@ -170,6 +189,7 @@ export async function runBuild(options: BuildCommandOptions = {}): Promise<Build
     alreadyFast,
     cached: cache.cached,
     runKind,
+    logWarnings,
     ...(runCount > 1 ? { runs: runCount, medianMs: totalMs, rangeMs: range(totals) } : {}),
     ...(onlyAnalysis ? { only: onlyAnalysis } : {}),
     ...(runId ? { runId } : {}),

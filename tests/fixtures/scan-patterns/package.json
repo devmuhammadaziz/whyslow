@@ -1,0 +1,19 @@
+{
+  "name": "scan-patterns-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo build",
+    "dev": "vite",
+    "format": "prettier --write dist src"
+  },
+  "dependencies": {
+    "core-js": "^3.0.0",
+    "moment": "^2.30.1",
+    "vite": "^6.0.0"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.0"
+  },
+  "browserslist": [">0.5%", "not dead"]
+}

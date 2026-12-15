@@ -85,6 +85,11 @@ function printCompare(result: CompareResult): void {
   }
   console.log(color ? pc.bold(result.verdict) : result.verdict);
   console.log("");
+  console.log(color ? pc.bold("Next steps") : "Next steps");
+  console.log("  1. Run `whyslow build` again after changes, then `whyslow compare`.");
+  console.log("  2. Use `whyslow compare --git HEAD~1` to compare against a previous commit.");
+  console.log("  3. Run `whyslow scan` if the regression looks config/dependency related.");
+  console.log("");
 }
 
 async function compareGitRef(
@@ -110,7 +115,7 @@ async function compareGitRef(
     const built = await runBuild({ cwd: session.dir, silent: true });
     if (!built.runId) {
       throw new WhySlowError(
-        `Build in worktree (${ref}) did not produce a saved run.`,
+        `Build in worktree (${ref}) did not produce a saved run (exit ${String(built.exitCode)}).`,
         "COMPARE_GIT_BUILD",
       );
     }
@@ -118,6 +123,7 @@ async function compareGitRef(
     const before = await loadRun(built.runId, session.dir);
     return { before, after };
   } finally {
+    // Always remove the worktree, including when install/build fails.
     await session.cleanup();
   }
 }

@@ -169,15 +169,26 @@ function printReport(result: TestResultJson): void {
     console.log("");
   }
 
-  console.log(
-    renderReportFooter(
-      result.slowTests.slice(0, 5).map((t) => ({ label: t.name, durationMs: t.durationMs })),
-      { useColor: color, suggestions: result.suggestions },
-    ),
+  const footerOpts = {
+    useColor: color,
+    suggestions: result.suggestions,
+    skipFooterAdvice: result.suggestions.length === 0 && result.totalMs < 1000,
+  };
+  const footer = renderReportFooter(
+    result.slowTests.slice(0, 5).map((t) => ({ label: t.name, durationMs: t.durationMs })),
+    result.totalMs < 1000 ? { ...footerOpts, bottleneck: null } : footerOpts,
   );
+  if (footer) {
+    console.log(footer);
+  }
   if (result.warning) {
     console.log(color ? pc.yellow(`Warning: ${result.warning}`) : `Warning: ${result.warning}`);
   }
+  console.log(color ? pc.bold("Next steps") : "Next steps");
+  console.log("  1. Focus the slowest test with `whyslow test --only <path>`.");
+  console.log("  2. Run `whyslow scan` for suite-level config issues (parallelism, imports).");
+  console.log("  3. Re-run `whyslow test` after splitting or mocking the slow cases.");
+  console.log("");
 }
 
 export async function runTest(options: TestCommandOptions = {}): Promise<TestResultJson> {

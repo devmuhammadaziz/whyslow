@@ -38,6 +38,8 @@ export interface RunBuildOptions {
    * clean for `--json` machine output.
    */
   jsonMode?: boolean;
+  /** Reserved: full uncollapsed child logs (default streams live as produced). */
+  verbose?: boolean;
 }
 
 interface Killable {
@@ -81,6 +83,7 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
   let anyProfiled = false;
   let anyNodeUnprofiled = false;
   let anyNonNode = false;
+  let lastProfileReason: string | undefined;
 
   const onSignal = (signal: NodeJS.Signals): void => {
     state.interrupted = true;
@@ -99,6 +102,9 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
       }
 
       const invocation = await resolveProfiledInvocation(segment.command, options.cwd, profileDir);
+      if (invocation.reason) {
+        lastProfileReason = invocation.reason;
+      }
       if (invocation.kind === "profiled") {
         anyProfiled = true;
       } else if (invocation.kind === "node-unprofiled") {
@@ -107,6 +113,8 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
         anyNonNode = true;
       }
 
+      // Note: --cpu-prof-dir cannot go in NODE_OPTIONS (Node rejects it).
+      // Profiling attaches via CLI args on the resolved Node entrypoint only.
       const start = performance.now();
       const child = invocation.shell
         ? execa(invocation.file, {
@@ -175,15 +183,21 @@ export async function runBuildSegments(options: RunBuildOptions): Promise<RunBui
     warnings.push(...parsed.warnings);
     if (parsed.packages.length === 0 && parsed.warnings.length === 0) {
       warnings.push(
-        "Could not attach CPU profiling to this command (need a local node_modules/.bin tool). Dependency breakdown may be empty.",
+        lastProfileReason ??
+          "Could not attach CPU profiling (need a resolvable local Node CLI). Dependency breakdown may be empty.",
       );
     }
   } else if (anyNodeUnprofiled) {
     warnings.push(
-      "Could not attach CPU profiling to this command (need a local node_modules/.bin tool). Dependency breakdown may be empty.",
+      lastProfileReason ??
+        "Could not attach CPU profiling (need a resolvable local Node CLI). Dependency breakdown may be empty.",
     );
   } else if (anyNonNode) {
-    notes.push("CPU profiling skipped (not a Node command)");
+    notes.push(
+      lastProfileReason
+        ? `CPU profiling skipped: ${lastProfileReason}`
+        : "CPU profiling skipped (not a Node command)",
+    );
   }
 
   return {

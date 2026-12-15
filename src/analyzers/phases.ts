@@ -1,6 +1,7 @@
 import type { Framework } from "../core/detect.js";
 
 import { parseNextOutput } from "./next.js";
+import { parseNextTurbopackOutput } from "./next-turbopack.js";
 import type { ParseResult, Phase } from "./types.js";
 import { parseViteOutput } from "./vite.js";
 import { parseWebpackOutput } from "./webpack.js";
@@ -12,6 +13,7 @@ export function parseBuildOutput(output: string, frameworks: Framework[]): Parse
   const parsers: Array<{ name: string; run: (out: string) => ParseResult }> = [];
 
   if (frameworks.includes("next")) {
+    parsers.push({ name: "next-turbopack", run: parseNextTurbopackOutput });
     parsers.push({ name: "next", run: parseNextOutput });
   }
   if (frameworks.includes("vite")) {
@@ -25,7 +27,12 @@ export function parseBuildOutput(output: string, frameworks: Framework[]): Parse
   if (parsers.length === 0) {
     if (/✓\s+built in/i.test(output) || /vite v\d/i.test(output)) {
       parsers.push({ name: "vite", run: parseViteOutput });
-    } else if (/next\.js/i.test(output) || /creating an optimized production build/i.test(output)) {
+    } else if (
+      /next\.js/i.test(output) ||
+      /creating an optimized production build/i.test(output) ||
+      /compiled successfully in/i.test(output)
+    ) {
+      parsers.push({ name: "next-turbopack", run: parseNextTurbopackOutput });
       parsers.push({ name: "next", run: parseNextOutput });
     } else if (/webpack/i.test(output)) {
       parsers.push({ name: "webpack", run: parseWebpackOutput });

@@ -1,0 +1,30 @@
+Exact command: unknown-platform-xyz
+
+whyslow deploy (generic)
+Running: unknown-platform-xyz
+
+Pre-flight
+  Estimated upload: 1.2 MB across 205 files
+  No upload warnings.
+
+
+whyslow deploy
+Platform: generic
+Command:  unknown-platform-xyz
+Total:    9ms
+
+Phases
+deploy  ████████████████████████       9ms  100%
+
+Biggest bottleneck: deploy (9ms)
+Suggestions:
+  1. Slowest phase was deploy (9ms) — inspect deploy logs around that window.
+  2. Compare against a previous deploy with `whyslow compare` after the next run.
+Warning: Unknown platform — using total deploy time only.
+Deploy failed with exit code 1.
+Next steps
+  1. Shrink uploads (`.dockerignore` / `.vercelignore`), then re-deploy.
+  2. Run `whyslow bundle` to confirm production assets are lean.
+  3. Use `whyslow compare` after another timed deploy run.
+
+EXIT:0

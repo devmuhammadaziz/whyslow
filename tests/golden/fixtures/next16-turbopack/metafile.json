@@ -1,0 +1,36 @@
+{
+  "inputs": {},
+  "outputs": {
+    ".next/static/chunks/main-app.js": {
+      "bytes": 220000,
+      "inputs": {
+        "node_modules/next/dist/client/index.js": { "bytesInOutput": 90000 },
+        "node_modules/react/index.js": { "bytesInOutput": 40000 },
+        "node_modules/react-dom/index.js": { "bytesInOutput": 50000 },
+        "node_modules/%40radix-ui/react-dialog/dist/index.js": { "bytesInOutput": 30000 },
+        "node_modules/iconsax-react/dist/index.js": { "bytesInOutput": 80000 },
+        "node_modules/.pnpm/moment@2.29.4/node_modules/moment/moment.js": {
+          "bytesInOutput": 70000
+        },
+        "node_modules/.pnpm/%40babel+core@7.23.0/node_modules/%40babel/core/lib/index.js": {
+          "bytesInOutput": 12000
+        }
+      }
+    },
+    ".next/static/chunks/app-page.js": {
+      "bytes": 100000,
+      "inputs": {
+        "node_modules/next/dist/client/index.js": { "bytesInOutput": 90000 },
+        "node_modules/react/index.js": { "bytesInOutput": 40000 },
+        "node_modules/iconsax-react/dist/index.js": { "bytesInOutput": 80000 },
+        "packages/shared/src/utils.ts": { "bytesInOutput": 5000 }
+      }
+    },
+    ".next/server/app/page.js": {
+      "bytes": 50000,
+      "inputs": {
+        "node_modules/next/dist/server/index.js": { "bytesInOutput": 40000 }
+      }
+    }
+  }
+}

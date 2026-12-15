@@ -99,6 +99,11 @@ function printReport(result: DeployResultJson): void {
     const msg = `Deploy failed with exit code ${String(result.exitCode)}.`;
     console.log(color ? pc.red(msg) : msg);
   }
+  console.log(color ? pc.bold("Next steps") : "Next steps");
+  console.log("  1. Shrink uploads (`.dockerignore` / `.vercelignore`), then re-deploy.");
+  console.log("  2. Run `whyslow bundle` to confirm production assets are lean.");
+  console.log("  3. Use `whyslow compare` after another timed deploy run.");
+  console.log("");
 }
 
 export async function runDeploy(options: DeployCommandOptions = {}): Promise<DeployResultJson> {

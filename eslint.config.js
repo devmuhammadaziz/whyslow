@@ -19,6 +19,8 @@ export default tseslint.config(
       "tsup.config.ts",
       "vitest.config.ts",
       "tests/fixtures/**",
+      "tests/golden/fixtures/**",
+      "tests/golden/logs/**",
     ],
   },
 );

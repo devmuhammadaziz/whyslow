@@ -1,0 +1,19 @@
+/bin/sh: json-does-not-matter: command not found
+
+whyslow build
+Command: json-does-not-matter
+Total:   13ms
+Kind:    warm
+
+Steps
+json-does-not-matter  ████████████████████████      13ms  100%
+
+Build is already fast (13ms). Nothing to fix.
+
+CPU profiling skipped (not a Node command)
+Build failed with exit code 127. Fix the build error and re-run.
+Next steps
+  1. Fix the build error, then re-run `whyslow build`.
+  2. Run `whyslow compare` after another build to see deltas.
+  3. Run `whyslow scan` for static slowdown causes without waiting on a build.
+

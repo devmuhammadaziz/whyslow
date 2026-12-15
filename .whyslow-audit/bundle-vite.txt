@@ -1,0 +1,17 @@
+
+whyslow bundle
+Output: dist
+Total:  1.3 KB  |  gzip 579 B
+Change: 0 B vs previous (1.3 KB)
+
+Largest files
+    1.3 KB  gzip    579 B  dist/assets/index-CcFi7nTs.js
+
+Suggestions
+  1. Bundle looks lean. Keep watching size with `whyslow bundle` after dependency changes.
+
+Next steps
+  1. Re-run `whyslow build` then `whyslow bundle` after size fixes.
+  2. Run `whyslow scan` for dependency and config slowdowns.
+  3. Run `whyslow compare` once you have two bundle runs saved.
+

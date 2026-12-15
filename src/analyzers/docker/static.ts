@@ -1,14 +1,9 @@
 import path from "node:path";
 
+import { createFinding, type Finding } from "../../core/finding.js";
 import { pathExists, readTextIfExists } from "../../core/fs-walk.js";
 
-export interface DockerStaticFinding {
-  id: string;
-  severity: "critical" | "warn" | "info";
-  title: string;
-  evidence: string;
-  fix: string;
-}
+export type DockerStaticFinding = Finding;
 
 const LARGE_BASES = [
   /^FROM\s+ubuntu(?::|$)/i,
@@ -52,33 +47,45 @@ export async function findDockerfile(cwd: string): Promise<string | null> {
 /**
  * Static Dockerfile checks (no Docker daemon required).
  */
-export async function analyzeDockerfile(
-  cwd: string,
-  dockerfilePath: string,
-): Promise<DockerStaticFinding[]> {
+export async function analyzeDockerfile(cwd: string, dockerfilePath: string): Promise<Finding[]> {
   const raw = (await readTextIfExists(dockerfilePath)) ?? "";
   const lines = stripContinuation(raw);
-  const findings: DockerStaticFinding[] = [];
+  const findings: Finding[] = [];
 
   const fromCount = lines.filter((l) => /^FROM\s+/i.test(l)).length;
   if (fromCount < 2) {
-    findings.push({
-      id: "no-multistage",
-      severity: "warn",
-      title: "No multi-stage build",
-      evidence: `Found ${String(fromCount)} FROM instruction(s)`,
-      fix: "Use a builder stage plus a slim runtime stage to avoid shipping compilers and caches.",
-    });
+    findings.push(
+      createFinding({
+        id: "no-multistage",
+        severity: "warn",
+        title: "No multi-stage build",
+        evidence: `Found ${String(fromCount)} FROM instruction(s)`,
+        why: "A single stage often ships compilers, caches, and build tools in the final image.",
+        fix: "Use a builder stage plus a slim runtime stage to avoid shipping compilers and caches.",
+        fixSnippet:
+          "FROM node:20-alpine AS build\nWORKDIR /app\nCOPY package*.json .\nRUN npm ci\nCOPY . .\nRUN npm run build\n\nFROM node:20-alpine\nCOPY --from=build /app/dist ./dist",
+        effort: "1 hour",
+        impact: "medium",
+        confidence: "verified",
+      }),
+    );
   }
 
   if (!(await pathExists(path.join(cwd, ".dockerignore")))) {
-    findings.push({
-      id: "no-dockerignore",
-      severity: "warn",
-      title: "Missing .dockerignore",
-      evidence: "No .dockerignore next to the Dockerfile",
-      fix: "Add a .dockerignore excluding node_modules, .git, dist, and local caches.",
-    });
+    findings.push(
+      createFinding({
+        id: "no-dockerignore",
+        severity: "warn",
+        title: "Missing .dockerignore",
+        evidence: "No .dockerignore next to the Dockerfile",
+        why: "Docker sends the whole tree as context, so node_modules/.git bloat every build upload.",
+        fix: "Add a .dockerignore excluding node_modules, .git, dist, and local caches.",
+        fixSnippet: "node_modules\n.git\ndist\ncoverage\n.whyslow",
+        effort: "1 minute",
+        impact: "high",
+        confidence: "verified",
+      }),
+    );
   }
 
   const copyAllIndex = lines.findIndex((l) => /^COPY\s+(\.|\.\/)\s+(\.|\.\/)\s*$/i.test(l));
@@ -86,25 +93,40 @@ export async function analyzeDockerfile(
     /^(RUN\s+).*\b(npm|pnpm|yarn|pip|apt-get|apk)\b.*\b(install|ci|add)\b/i.test(l),
   );
   if (copyAllIndex >= 0 && installIndex >= 0 && copyAllIndex < installIndex) {
-    findings.push({
-      id: "copy-before-install",
-      severity: "critical",
-      title: "COPY . . before dependency install",
-      evidence: `Line-ish order: COPY . . at step ${String(copyAllIndex + 1)} before install at ${String(installIndex + 1)}`,
-      fix: "Copy package manifests first, run install, then COPY the rest so dependency layers stay cached.",
-    });
+    findings.push(
+      createFinding({
+        id: "copy-before-install",
+        severity: "critical",
+        title: "COPY . . before dependency install",
+        evidence: `Line-ish order: COPY . . at step ${String(copyAllIndex + 1)} before install at ${String(installIndex + 1)}`,
+        why: "Any source change invalidates the dependency install layer, forcing full reinstalls.",
+        fix: "Copy package manifests first, run install, then COPY the rest so dependency layers stay cached.",
+        fixSnippet: "COPY package.json package-lock.json ./\nRUN npm ci\nCOPY . .",
+        effort: "10 minutes",
+        impact: "high",
+        confidence: "verified",
+      }),
+    );
   }
 
   const aptLines = lines.filter((l) => /apt-get\s+install/i.test(l));
   for (const line of aptLines) {
     if (!/rm\s+-rf\s+\/var\/lib\/apt\/lists/i.test(line)) {
-      findings.push({
-        id: "apt-no-cleanup",
-        severity: "warn",
-        title: "apt-get without cleanup",
-        evidence: line.slice(0, 120),
-        fix: "Chain `rm -rf /var/lib/apt/lists/*` in the same RUN as apt-get install.",
-      });
+      findings.push(
+        createFinding({
+          id: "apt-no-cleanup",
+          severity: "warn",
+          title: "apt-get without cleanup",
+          evidence: line.slice(0, 120),
+          why: "Leaving apt lists in the layer permanently inflates image size.",
+          fix: "Chain `rm -rf /var/lib/apt/lists/*` in the same RUN as apt-get install.",
+          fixSnippet:
+            "RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*",
+          effort: "1 minute",
+          impact: "medium",
+          confidence: "verified",
+        }),
+      );
       break;
     }
   }
@@ -113,42 +135,53 @@ export async function analyzeDockerfile(
     if (!/^FROM\s+/i.test(line)) {
       continue;
     }
-    // Skip scratch / alpine / slim / distroless as OK-ish
     if (/\b(alpine|slim|distroless|scratch)\b/i.test(line)) {
       continue;
     }
     if (LARGE_BASES.some((re) => re.test(line))) {
-      findings.push({
-        id: "large-base",
-        severity: "info",
-        title: "Possibly large base image",
-        evidence: line,
-        fix: "Prefer alpine/slim/distroless tags when possible to shrink image size and pull time.",
-      });
+      findings.push(
+        createFinding({
+          id: "large-base",
+          severity: "info",
+          title: "Possibly large base image",
+          evidence: line,
+          why: "Fat base images increase pull time and final image weight.",
+          fix: "Prefer alpine/slim/distroless tags when possible to shrink image size and pull time.",
+          fixSnippet: "FROM node:20-alpine",
+          effort: "10 minutes",
+          impact: "low",
+          confidence: "heuristic",
+        }),
+      );
       break;
     }
   }
 
-  // Cache-unfriendly: changing source before installing deps already covered;
-  // also flag RUN npm install without copying package*.json earlier.
   const hasManifestCopy = lines.some(
     (l) => /^COPY\s+.*package(-lock)?\.json/i.test(l) || /^COPY\s+.*pnpm-lock/i.test(l),
   );
   const hasInstall = installIndex >= 0;
   if (hasInstall && !hasManifestCopy && copyAllIndex >= 0) {
-    findings.push({
-      id: "unordered-layers",
-      severity: "warn",
-      title: "Layer order is not cache-friendly",
-      evidence: "Dependencies install without a dedicated package manifest COPY",
-      fix: "Order: FROM → WORKDIR → COPY manifests → RUN install → COPY source → CMD.",
-    });
+    findings.push(
+      createFinding({
+        id: "unordered-layers",
+        severity: "warn",
+        title: "Layer order is not cache-friendly",
+        evidence: "Dependencies install without a dedicated package manifest COPY",
+        why: "Without a dedicated manifest COPY, dependency layers rarely stay cached across builds.",
+        fix: "Order: FROM → WORKDIR → COPY manifests → RUN install → COPY source → CMD.",
+        fixSnippet: "COPY package.json pnpm-lock.yaml ./\nRUN pnpm install --frozen-lockfile",
+        effort: "10 minutes",
+        impact: "high",
+        confidence: "verified",
+      }),
+    );
   }
 
   return findings;
 }
 
-export function suggestDockerOrder(findings: DockerStaticFinding[]): string[] {
+export function suggestDockerOrder(findings: Finding[]): string[] {
   const suggestions: string[] = [];
   if (findings.some((f) => f.id === "copy-before-install" || f.id === "unordered-layers")) {
     suggestions.push(

@@ -28,14 +28,9 @@ export function suggestTestFixes(
     );
   }
 
-  if (suggestions.length < 3) {
+  if (suggestions.length === 0 && slowTests.length === 0 && slowFiles.length === 0) {
     suggestions.push(
-      "Enable parallel workers (vitest/jest --maxWorkers, pytest -n) if tests are independent.",
-    );
-  }
-  if (suggestions.length < 3) {
-    suggestions.push(
-      "Mock external network and databases; keep unit tests offline and deterministic.",
+      "Nothing to fix here — no per-test timings were available (JSON reporter parse missed).",
     );
   }
 

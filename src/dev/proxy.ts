@@ -140,13 +140,35 @@ export async function startProxy(options: StartProxyOptions): Promise<ProxyServe
     proxyUpgrade(req, socket, head, targetHost, options.targetPort);
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(options.listenPort, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
+  const tryListen = (port: number): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const onError = (error: Error): void => {
+        server.off("listening", onListening);
+        reject(error);
+      };
+      const onListening = (): void => {
+        server.off("error", onError);
+        resolve();
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(port, "127.0.0.1");
     });
-  });
+
+  try {
+    await tryListen(options.listenPort);
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    // Port already in use → fall back to an ephemeral port so HMR still works.
+    if (code === "EADDRINUSE" && options.listenPort !== 0) {
+      await tryListen(0);
+    } else {
+      throw error;
+    }
+  }
 
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : options.listenPort;

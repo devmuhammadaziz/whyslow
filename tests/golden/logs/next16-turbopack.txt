@@ -1,0 +1,24 @@
+▲ Next.js 16.0.0 (Turbopack)
+- Environments: .env.local
+
+  Creating an optimized production build ...
+[10:00:01.000] ✓ Compiled successfully in 2.4s
+[10:00:01.100]   Running TypeScript ...
+[10:00:04.200]   Collecting page data ...
+[10:00:05.000]   Generating static pages (0/12) ...
+[10:00:07.500] ✓ Generating static pages (12/12) in 2.5s
+[10:00:07.600]   Finalizing page optimization ...
+[10:00:08.200] ✓ Finalizing page optimization
+
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs
+
+⚠ baseline-browser-mapping is outdated. Please update: npm i baseline-browser-mapping@latest
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                      5.2 kB        92.1 kB
+└ ○ /about                                 1.1 kB        88.0 kB
+○  (Static)  prerendered as static content

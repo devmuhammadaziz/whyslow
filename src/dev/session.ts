@@ -38,9 +38,6 @@ export function buildDevSuggestions(routes: RouteStats[]): string[] {
       break;
     }
   }
-  if (suggestions.length === 0) {
-    suggestions.push("No slow routes observed. Keep exercising the app through the proxy URL.");
-  }
   return suggestions;
 }
 
@@ -60,6 +57,43 @@ export function createSessionSummary(input: {
     suggestions: buildDevSuggestions(topRoutes),
     hmr: summarizeHmr(input.hmrEvents),
     requestCount: input.recorder.all().length,
+  };
+}
+
+export function toDevResultJson(
+  summary: DevSessionSummary,
+  runId?: string,
+): {
+  proxyUrl: string;
+  targetPort: number;
+  durationMs: number;
+  topRoutes: Array<{
+    method: string;
+    pattern: string;
+    averageMs: number;
+    p95Ms: number;
+    slowCount: number;
+    count: number;
+  }>;
+  suggestions: string[];
+  requestCount: number;
+  runId?: string;
+} {
+  return {
+    proxyUrl: summary.proxyUrl,
+    targetPort: summary.targetPort,
+    durationMs: summary.durationMs,
+    topRoutes: summary.topRoutes.map((r) => ({
+      method: r.method,
+      pattern: r.pattern,
+      averageMs: r.averageMs,
+      p95Ms: r.p95Ms,
+      slowCount: r.slowCount,
+      count: r.count,
+    })),
+    suggestions: summary.suggestions,
+    requestCount: summary.requestCount,
+    ...(runId ? { runId } : {}),
   };
 }
 
@@ -84,9 +118,20 @@ export function formatFinalReport(summary: DevSessionSummary): string {
   }
 
   lines.push("", "Suggestions:");
-  summary.suggestions.forEach((s, i) => {
-    lines.push(`  ${String(i + 1)}. ${s}`);
-  });
-  lines.push("");
+  if (summary.suggestions.length === 0) {
+    lines.push("  Nothing to fix here — no slow routes observed.");
+  } else {
+    summary.suggestions.forEach((s, i) => {
+      lines.push(`  ${String(i + 1)}. ${s}`);
+    });
+  }
+  lines.push(
+    "",
+    "Next steps",
+    "  1. Re-run `whyslow dev --only /api` to focus on API routes.",
+    "  2. Run `whyslow scan` for static config/dependency slowdowns.",
+    "  3. Run `whyslow build` once you are ready to measure production builds.",
+    "",
+  );
   return lines.join("\n");
 }

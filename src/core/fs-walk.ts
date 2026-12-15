@@ -1,18 +1,12 @@
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-const IGNORE_DIRS = new Set([
-  ".git",
-  ".whyslow",
-  "dist",
-  "build",
-  "coverage",
-  ".next",
-  ".nuxt",
-  ".output",
-  ".turbo",
-  ".cache",
-]);
+import {
+  ALWAYS_IGNORE_DIRS,
+  shouldIgnoreRelative,
+  TEST_IGNORE_DIRS,
+  type ScanIgnoreOptions,
+} from "./scan-ignore.js";
 
 export async function pathExists(filePath: string): Promise<boolean> {
   try {
@@ -23,21 +17,63 @@ export async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
+const walkMemo = new Map<string, string[]>();
+
+function walkCacheKey(
+  root: string,
+  options: {
+    maxDepth?: number;
+    includeNodeModules?: boolean;
+    extensions?: Set<string>;
+    includeOutputDirs?: boolean;
+    projectRoot?: string;
+    ignore?: ScanIgnoreOptions & { gitignoreRules?: string[] };
+    maxFiles?: number;
+  },
+): string {
+  const exts = options.extensions ? [...options.extensions].sort().join(",") : "*";
+  const ign = options.ignore
+    ? `${String(options.ignore.includeTests)}:${(options.ignore.gitignoreRules ?? []).join("|")}`
+    : "";
+  return [
+    root,
+    String(options.maxDepth ?? 12),
+    String(options.includeNodeModules === true),
+    String(options.includeOutputDirs === true),
+    options.projectRoot ?? root,
+    exts,
+    ign,
+    String(options.maxFiles ?? 0),
+  ].join("\0");
+}
+
 export async function walkFiles(
   root: string,
   options: {
     maxDepth?: number;
     includeNodeModules?: boolean;
     extensions?: Set<string>;
-    /** When true, do not skip dist/.next/build-style directories (for bundle analysis). */
     includeOutputDirs?: boolean;
+    /** Project root for relative ignore decisions. Defaults to root. */
+    projectRoot?: string;
+    ignore?: ScanIgnoreOptions & { gitignoreRules?: string[] };
+    /** Soft cap — stop collecting after this many files. */
+    maxFiles?: number;
   } = {},
 ): Promise<string[]> {
+  const key = walkCacheKey(root, options);
+  const cached = walkMemo.get(key);
+  if (cached) {
+    return cached;
+  }
+
   const maxDepth = options.maxDepth ?? 12;
+  const projectRoot = options.projectRoot ?? root;
+  const maxFiles = options.maxFiles ?? Number.POSITIVE_INFINITY;
   const results: string[] = [];
 
   async function walk(dir: string, depth: number): Promise<void> {
-    if (depth > maxDepth) {
+    if (depth > maxDepth || results.length >= maxFiles) {
       return;
     }
     let entries;
@@ -47,21 +83,37 @@ export async function walkFiles(
       return;
     }
     for (const entry of entries) {
+      if (results.length >= maxFiles) {
+        return;
+      }
       const full = path.join(dir, entry.name);
+      const rel = path.relative(projectRoot, full);
+
       if (entry.isDirectory()) {
-        if (!options.includeOutputDirs && IGNORE_DIRS.has(entry.name)) {
-          continue;
-        }
         if (entry.name === "node_modules" && !options.includeNodeModules) {
           continue;
         }
         if (options.includeOutputDirs && entry.name === "node_modules") {
           continue;
         }
+        if (!options.includeOutputDirs) {
+          if (ALWAYS_IGNORE_DIRS.has(entry.name)) {
+            continue;
+          }
+          if (!options.ignore?.includeTests && TEST_IGNORE_DIRS.has(entry.name)) {
+            continue;
+          }
+          if (shouldIgnoreRelative(rel, options.ignore ?? {})) {
+            continue;
+          }
+        }
         await walk(full, depth + 1);
         continue;
       }
       if (!entry.isFile()) {
+        continue;
+      }
+      if (!options.includeOutputDirs && shouldIgnoreRelative(rel, options.ignore ?? {})) {
         continue;
       }
       if (options.extensions && !options.extensions.has(path.extname(entry.name))) {
@@ -72,7 +124,13 @@ export async function walkFiles(
   }
 
   await walk(root, 0);
+  walkMemo.set(key, results);
   return results;
+}
+
+/** Clear walk memo (tests / long-running CLI). */
+export function clearWalkCache(): void {
+  walkMemo.clear();
 }
 
 export async function directorySizeBytes(root: string, maxEntries = 50_000): Promise<number> {

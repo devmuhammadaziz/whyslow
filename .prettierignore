@@ -2,3 +2,5 @@ dist/
 node_modules/
 .whyslow/
 tests/fixtures/
+tests/golden/fixtures/
+tests/golden/logs/

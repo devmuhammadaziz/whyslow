@@ -13,9 +13,6 @@ const CONFIG_CANDIDATES = [
   "webpack.config.js",
   "webpack.config.ts",
   "webpack.config.mjs",
-  "rollup.config.js",
-  "astro.config.mjs",
-  "astro.config.ts",
 ];
 
 function looksLikeProdSourcemap(source: string): boolean {
@@ -29,9 +26,6 @@ function looksLikeProdSourcemap(source: string): boolean {
     return true;
   }
   if (/devtool\s*:\s*['"]source-map['"]/i.test(source)) {
-    return true;
-  }
-  if (/devtool\s*:\s*['"]inline-source-map['"]/i.test(source)) {
     return true;
   }
   return false;
@@ -55,8 +49,12 @@ export async function scanSourceMaps(cwd: string): Promise<Finding[]> {
         severity: "warn",
         title: "Source maps enabled in build config",
         evidence: `${file} appears to enable sourcemaps for production builds`,
-        fix: "Disable production sourcemaps (or upload them privately) to speed minify/upload steps.",
-        savingsMs: 6_000,
+        why: "Production source maps increase minify/emit time and upload size.",
+        fix: "Disable production sourcemaps (or upload them privately).",
+        fixSnippet: "build: { sourcemap: false }  // vite",
+        effort: "1 minute",
+        impact: "medium",
+        confidence: "verified",
       }),
     );
   }
