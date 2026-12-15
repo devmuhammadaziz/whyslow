@@ -1,15 +1,3 @@
-const github = document.getElementById("github-link");
-
-/**
- * Point "View source" at the repo when known; otherwise keep a neutral hash.
- * Replace with your real GitHub URL after you push.
- */
-if (github instanceof HTMLAnchorElement) {
-  // TODO: replace with your real repo URL after you push
-  github.href = "https://github.com/";
-  github.title = "Add your GitHub repo URL in landing/main.js";
-}
-
 const reveal = document.querySelectorAll(".band, .split, .trust, .install");
 if ("IntersectionObserver" in window) {
   const io = new IntersectionObserver(
